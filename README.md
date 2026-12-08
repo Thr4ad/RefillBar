@@ -1,10 +1,17 @@
 # RefillBar
 
+[![Latest release](https://img.shields.io/github/v/release/Thr4ad/RefillBar)](https://github.com/Thr4ad/RefillBar/releases/latest)
+[![CI](https://github.com/Thr4ad/RefillBar/actions/workflows/ci.yml/badge.svg)](https://github.com/Thr4ad/RefillBar/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/Thr4ad/RefillBar)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational)
+
 **See how much Codex, Claude Code and Antigravity quota you have left, without opening a usage page.**
 
 Hitting a 5-hour or weekly limit in the middle of a task breaks your flow, and checking each tool's usage page isn't much better. RefillBar keeps the remaining %, reset countdowns and a pace-based run-out estimate in a small see-through widget in the corner of your screen.
 
 <p align="center"><img src="docs/demo.gif" alt="RefillBar at 30% opacity over a code editor: the quota stays in view while the code behind it stays readable" width="640"></p>
+
+<p align="center"><b><a href="https://github.com/Thr4ad/RefillBar/releases/latest">Download the latest release</a></b> for Windows, macOS or Linux<br><sub>Needs the CLI of each tool you want to track (<code>codex</code>, <code>agy</code> or <code>claude</code>), already signed in.</sub></p>
 
 - **Stays out of the way:** set the background to 30–100% opacity and shrink it to one line per tool; the code behind it stays readable.
 - **Warns you early:** a tray / menu bar meter, plus notifications when a quota drops below your threshold and when it refills.
@@ -12,110 +19,116 @@ Hitting a 5-hour or weekly limit in the middle of a task breaks your flow, and c
 - **Private by design:** RefillBar makes no network requests itself, sends no telemetry and never reads tokens or credentials.
 - **Small and free:** Windows (1.7 MB installer), macOS and Linux. MIT licensed.
 
-**[Download v0.1.0](https://github.com/Thr4ad/RefillBar/releases/latest)** for Windows, macOS or Linux. Builds are not code-signed yet; see [Install](#install) for the first-launch warning.
-
-## Provider Support
-
-| Provider | Support | Method and Notes |
-| --- | --- | --- |
-| Codex | Full | Queries the official `codex app-server` via JSON-RPC (`account/rateLimits/read`) using the existing Codex sign-in. If that fails, falls back to the last rate-limit values written to `~/.codex/sessions`, labeled `Last known` with their timestamp. |
-| Antigravity | Full | Runs `agy usage --json` and displays each model group (for example, Gemini models; Claude and GPT models) separately. |
-| Claude Code | Limited | Receives plan limits from Claude Code's status line command (Pro, Max, and Ultra plans, available after the first response in a session). Values update only while Claude Code is in use. API-key users have no plan limits to display. |
-
-## Features
-
-- Displays 5-hour window and weekly window remaining percentages, reset countdowns, data source, and data freshness for each provider.
-- Reports missing state explicitly as `Not installed`, `Not connected`, `No data yet`, or `Unavailable` rather than estimating usage from token counts.
-- Manual refresh and configurable automatic refresh (off, or 1 to 60 minutes; default 5 minutes).
-- Desktop notifications when a quota window drops below a threshold (default 10%) and when a window refills.
-- System tray integration: left-click toggles the window; context menu offers Show, Refresh, and Quit; closing the window hides it to the tray.
-- Optional launch at login (starts minimized).
-- English and Turkish user interface.
-
-## Privacy
-
-- Runs locally with no backend, no paid API, and no telemetry.
-- RefillBar makes no network calls itself; only the underlying CLIs communicate with their respective services.
-- Never reads OAuth tokens or credential files, and stores no credentials.
-- Persists only rate-limit numbers, reset timestamps, and user preferences:
-  - Claude Code bridge data: `claude-rate-limits.json` in `%LOCALAPPDATA%\RefillBar` (Windows), `~/Library/Application Support/RefillBar` (macOS) or `~/.local/share/RefillBar` (Linux)
-  - Application settings: `settings.json` in the application config directory
-- Never estimates or guesses quota from local token counts.
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshot-detailed.png" alt="Detailed view with reset countdowns and a run-out estimate" width="300"><br><sub>Detailed view</sub></td>
+    <td align="center"><img src="docs/screenshot-compact.png" alt="Compact view with every tool side by side" width="300"><br><sub>Compact view</sub></td>
+  </tr>
+</table>
 
 ## Install
 
-### Requirements
-
-- Windows 10/11 (x64), macOS 10.15 or later (Intel and Apple silicon), or a 64-bit Linux desktop with a system tray.
-- The CLI for each tool you want to track (`codex`, `agy`, `claude`) installed, signed in, and available on `PATH`.
-
-### Setup
-
-Download the file for your system from [GitHub Releases](https://github.com/Thr4ad/RefillBar/releases):
-
 | System | File | Notes |
 |---|---|---|
-| Windows | `RefillBar_<version>_x64-setup.exe` | Per-user install, no administrator rights. |
-| macOS | `RefillBar_<version>_universal.dmg` | Drag RefillBar to Applications. It lives in the menu bar, not the Dock. |
-| Linux | `.AppImage`, `.deb` or `.rpm` | The AppImage needs no install: `chmod +x` and run. |
+| Windows 10/11 (x64) | `RefillBar_<version>_x64-setup.exe` | Per-user install, no administrator rights. |
+| macOS 10.15+ (Intel and Apple silicon) | `RefillBar_<version>_universal.dmg` | Drag RefillBar to Applications. It lives in the menu bar, not the Dock. |
+| Linux (64-bit, with a system tray) | `.AppImage`, `.deb` or `.rpm` | The AppImage needs no install: `chmod +x` and run. |
 
-Release binaries are not code-signed yet:
+Builds are not code-signed yet, so the first launch shows a warning:
 
-- **Windows:** SmartScreen may show "Windows protected your PC". Choose **More info** > **Run anyway**.
-- **macOS:** the first time, right-click RefillBar in Applications and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/RefillBar.app`.
+- **Windows:** SmartScreen says "Windows protected your PC". Choose **More info** > **Run anyway**.
+- **macOS:** right-click RefillBar in Applications and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/RefillBar.app`.
 
-### Uninstall
+<details>
+<summary>Uninstall</summary>
 
-- **Windows:** Settings > Apps > RefillBar > Uninstall (or `uninstall.exe` in `%LOCALAPPDATA%\RefillBar`). The uninstaller first gives Claude Code its status line back.
+- **Windows:** Settings > Apps > RefillBar > Uninstall. The uninstaller first gives Claude Code its status line back.
 - **macOS:** click **Disconnect** on the Claude Code card if connected, then move RefillBar from Applications to the Trash.
 - **Linux:** click **Disconnect** if connected, then delete the AppImage or remove the `refillbar` package.
 
-## Claude Code Connection
+</details>
 
-Claude Code exposes subscription plan rate limits only to its configured status line command (supported on Pro, Max, and Ultra plans after the first assistant response in a session; API-key usage has no plan limits).
+## How it works
 
-- Click **Connect** in RefillBar to register RefillBar as Claude Code's status line command in `~/.claude/settings.json`.
-- Already have a status line? Click **Connect alongside**: RefillBar reads the limits and then runs your status line with the same input, so Claude Code shows exactly what it showed before. Your original entry is kept and restored on **Disconnect** and when RefillBar is uninstalled on Windows. On macOS and Linux, click **Disconnect** before deleting the app.
-- Only the `statusLine` entry is added; every other setting and its order is kept. No copy of the settings file is made, because it may contain secrets. If Claude Code changes the file at the same moment, nothing is written.
-- The command is the installed RefillBar program (or the AppImage file) followed by `--claude-statusline`. It keeps only `rate_limits` from the status line input (no session id, paths or model) and prints a one-line summary.
-- A status line set by another tool is never overwritten; it can only be chained as described above.
-- Quota values update only while Claude Code is actively used.
-- Click **Disconnect** to remove RefillBar's entry; settings not created by RefillBar are left unchanged.
+RefillBar asks each tool's own CLI for the limits it reports, shows them in the widget and the tray, and notifies you at your threshold. It refreshes every 5 minutes by default (off, or 1 to 60 minutes) and on demand.
 
-## Build from Source
+| Tool | Source | Notes |
+| --- | --- | --- |
+| Codex | `codex app-server` (`account/rateLimits/read`) | Uses your existing Codex sign-in. If it fails, shows the last values Codex wrote to `~/.codex/sessions`, labeled *Last known*. |
+| Antigravity | `agy usage --json` | Each model group (for example Gemini models; Claude and GPT models) is shown separately. |
+| Claude Code | Claude Code's status line | Pro, Max and Ultra plans. Updates while Claude Code is in use, after the first response in a session. |
 
-### Prerequisites
+- The run-out estimate projects the provider-reported percentage at your current pace and is always labeled as an estimate. RefillBar never guesses quota from token counts.
+- When a tool can't report, the card says so plainly: *Not installed*, *Not connected*, *No data yet* or *Unavailable*.
+- English and Turkish interface; optional start at login.
 
-- Rust (stable toolchain)
-- Node.js 20+
-- Windows: WebView2 Runtime (preinstalled on Windows 11)
-- macOS: Xcode Command Line Tools
-- Linux: the [Tauri system packages](https://v2.tauri.app/start/prerequisites/#linux) (WebKitGTK 4.1, libayatana-appindicator)
+## Claude Code
 
-### Build and Run
+Claude Code shares plan limits only with its status line command, so RefillBar connects there.
 
-```powershell
+- **Connect** sets RefillBar as Claude Code's status line.
+- **Connect alongside** is offered when you already have a status line: RefillBar reads the limits, then runs your status line with the same input, so Claude Code shows exactly what it showed before.
+- **Disconnect** puts everything back as it was. On Windows, uninstalling does this for you.
+
+<details>
+<summary>What exactly changes</summary>
+
+- Only the `statusLine` entry in `~/.claude/settings.json` is changed; every other setting and its order is kept. No copy of the file is made, because it may contain secrets. If Claude Code writes the file at the same moment, nothing is written.
+- The command is the installed RefillBar program (or the AppImage file) followed by `--claude-statusline`. It keeps only `rate_limits` from the status line input (no session id, paths or model).
+- With **Connect alongside**, your original entry is saved in RefillBar's settings folder and restored on **Disconnect**. A status line set by another tool is never overwritten.
+
+</details>
+
+## FAQ
+
+**Why does Windows or macOS warn me?**
+The builds aren't code-signed yet. They are built only by the public [release workflow](.github/workflows/release.yml) from tagged commits, and free signing through SignPath Foundation has been requested.
+
+**Does it read my tokens or API keys?**
+No. RefillBar never opens credential files. It runs the tools' own CLIs, which handle sign-in themselves, and stores only percentages, reset times and your preferences.
+
+**Does it use up my quota?**
+No. It only asks for the limit numbers; it never sends prompts.
+
+**Why does Claude Code show "No data yet"?**
+Claude Code reports limits after the first response in a session. Send one message and the card fills in.
+
+**Does it work with API keys?**
+Pay-as-you-go API usage has no 5-hour or weekly plan limits, so there is nothing to show.
+
+## Privacy
+
+RefillBar has no backend, sends no telemetry and makes no network requests itself; only the CLIs it runs talk to their own services. It stores:
+
+- `settings.json` in its config folder (`%APPDATA%\dev.thread.refillbar`, `~/Library/Application Support/dev.thread.refillbar` or `~/.config/dev.thread.refillbar`)
+- `claude-rate-limits.json` with Claude Code's latest limits (`%LOCALAPPDATA%\RefillBar`, `~/Library/Application Support/RefillBar` or `~/.local/share/RefillBar`)
+
+## Contributing
+
+Bug reports, provider requests and translations are welcome in [Issues](https://github.com/Thr4ad/RefillBar/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. If RefillBar saves you from a surprise limit, a star helps others find it.
+
+<details>
+<summary>Build from source</summary>
+
+Requirements: Rust (stable), Node.js 20+, and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system (WebView2 on Windows, Xcode Command Line Tools on macOS, WebKitGTK 4.1 and libayatana-appindicator on Linux).
+
+```sh
 npm ci
-npm run tauri dev
-npm run tauri build
+npm run tauri dev      # run
+npm run tauri build    # installers in src-tauri/target/release/bundle/
 ```
 
-Installers are written to `src-tauri/target/release/bundle/` (NSIS on Windows, app and DMG on macOS, AppImage, deb and rpm on Linux).
+Tests and checks:
 
-### Tests and Linting
-
-```powershell
+```sh
 npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo test --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture   # against your real CLIs
 ```
 
-To run optional ignored tests against real CLIs installed on the local machine:
-
-```powershell
-cargo test --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture
-```
+</details>
 
 ## Code signing policy
 
@@ -128,12 +141,8 @@ Team roles:
 
 Privacy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. RefillBar itself makes no network requests; it only starts the command-line tools you have installed (`codex`, `agy`, `claude`), which talk to their own services under their own privacy policies: [OpenAI](https://openai.com/policies/privacy-policy/), [Google](https://policies.google.com/privacy), [Anthropic](https://www.anthropic.com/legal/privacy).
 
-System changes: RefillBar changes nothing outside its own folders unless you ask it to. **Connect** on the Claude Code card adds one `statusLine` entry to `~/.claude/settings.json` and **Disconnect** removes it; **Start at login** adds a login item and removing the tick removes it.
+System changes: RefillBar changes nothing outside its own folders unless you ask it to. **Connect** on the Claude Code card changes the `statusLine` entry in `~/.claude/settings.json` and **Disconnect** restores it; **Start at login** adds a login item and removing the tick removes it.
 
 ## License
 
-Released under the MIT License.
-
-## Disclaimer
-
-RefillBar is an independent open-source project and is not affiliated with, endorsed by, or sponsored by OpenAI, Anthropic, or Google. All product names belong to their respective owners.
+[MIT](LICENSE). RefillBar is an independent project and is not affiliated with, endorsed by, or sponsored by OpenAI, Anthropic, or Google. All product names belong to their respective owners.
