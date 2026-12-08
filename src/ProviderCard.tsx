@@ -37,7 +37,7 @@ interface Props {
   threshold: number;
   bridge: BridgeState;
   busy: boolean;
-  onConnect: () => void;
+  onConnect: (chain: boolean) => void;
 }
 
 export function ProviderCard({ report, language, now, threshold, bridge, busy, onConnect }: Props) {
@@ -62,14 +62,14 @@ export function ProviderCard({ report, language, now, threshold, bridge, busy, o
       ))}
 
       {hint && <p className="mt-2 text-xs leading-snug text-neutral-400">{t(hint)}</p>}
-      {report.status === "notConnected" && bridge.state === "available" && (
+      {report.status === "notConnected" && (bridge.state === "available" || bridge.state === "occupied") && (
         <button
           type="button"
-          onClick={onConnect}
+          onClick={() => onConnect(bridge.state === "occupied")}
           disabled={busy}
           className="mt-2 rounded bg-sky-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
         >
-          {t("connect")}
+          {bridge.state === "occupied" ? t("chain") : t("connect")}
         </button>
       )}
       {report.detail && report.status !== "ok" && <p className="mt-1 truncate text-[11px] text-neutral-500" title={report.detail}>{report.detail}</p>}
@@ -93,7 +93,7 @@ function cardHint(report: ProviderReport, bridge: BridgeState["state"]): Message
     case "notInstalled":
       return report.id === "claude" ? "bridgeUnavailable" : "notInstalledHint";
     case "notConnected":
-      return bridge === "occupied" ? "claudeOccupied" : "claudeConnectHint";
+      return bridge === "occupied" ? "claudeChainHint" : "claudeConnectHint";
     case "noData":
       return report.id === "claude" ? "claudeNoDataHint" : null;
     case "error":

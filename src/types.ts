@@ -37,7 +37,9 @@ export interface Settings {
   solidOnHover: boolean;
 }
 
-export type BridgeState = { state: "connected" | "available" | "occupied" | "unavailable" };
+export type BridgeState =
+  | { state: "connected"; chained: boolean }
+  | { state: "available" | "occupied" | "unavailable" };
 
 export interface Snapshot {
   reports: ProviderReport[];

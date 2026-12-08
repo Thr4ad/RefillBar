@@ -34,6 +34,10 @@ const en = {
   claudeNoDataHint: "Connected. Values appear after Claude Code answers once (Pro, Max and Ultra plans).",
   claudeOccupied: "Another status line is configured in Claude Code. QuotaDeck will not replace it.",
   connect: "Connect",
+  chain: "Connect alongside",
+  claudeChainHint:
+    "Claude Code already has a status line. Connect alongside it: it keeps showing exactly as now, QuotaDeck only reads the limits. Disconnecting restores it as it was.",
+  bridgeConnectedChained: "Connected · your status line is kept",
   disconnect: "Disconnect",
   autoRefresh: "Automatic refresh",
   off: "Off",
@@ -110,6 +114,10 @@ const tr: Record<MessageKey, string> = {
   claudeNoDataHint: "Bağlandı. Değerler Claude Code bir kez yanıt verdikten sonra görünür (Pro, Max ve Ultra planları).",
   claudeOccupied: "Claude Code'da başka bir durum çubuğu ayarlı. QuotaDeck onu değiştirmez.",
   connect: "Bağla",
+  chain: "Yanına bağla",
+  claudeChainHint:
+    "Claude Code'da zaten bir durum çubuğu var. Yanına bağlanınca o aynen görünmeye devam eder, QuotaDeck yalnız limitleri okur. Bağlantıyı kesince eski haline döner.",
+  bridgeConnectedChained: "Bağlı · durum çubuğun korunuyor",
   disconnect: "Bağlantıyı kes",
   autoRefresh: "Otomatik yenileme",
   off: "Kapalı",

@@ -77,10 +77,28 @@ pub fn home_dir() -> Option<PathBuf> {
 }
 
 /// Runs a command to completion and returns its standard output, or None on failure or timeout.
-pub fn run_with_timeout(mut command: Command, limit: Duration) -> Result<String, String> {
+pub fn run_with_timeout(command: Command, limit: Duration) -> Result<String, String> {
+    run_with_input(command, None, limit)
+}
+
+/// Like `run_with_timeout`, but writes `input` to the child's standard input first.
+pub fn run_with_input(
+    mut command: Command,
+    input: Option<Vec<u8>>,
+    limit: Duration,
+) -> Result<String, String> {
+    if input.is_some() {
+        command.stdin(Stdio::piped());
+    }
     let mut child = command
         .spawn()
         .map_err(|error| format!("could not start: {}", error.kind()))?;
+    if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
+        // A separate thread, so a child that never reads cannot block us past the limit.
+        thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+    }
     let mut stdout = child.stdout.take().ok_or("no output")?;
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {

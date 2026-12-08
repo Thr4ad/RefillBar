@@ -25,6 +25,13 @@ use settings::Settings;
 
 pub use providers::claude::{BRIDGE_FLAG, run_bridge};
 
+/// Run by the uninstaller: gives Claude Code its own status line back before QuotaDeck is removed.
+pub const DISCONNECT_FLAG: &str = "--claude-disconnect";
+
+pub fn disconnect_bridge() {
+    let _ = providers::claude::disconnect();
+}
+
 const MINIMIZED_FLAG: &str = "--minimized";
 
 enum Signal {
@@ -157,14 +164,20 @@ fn set_autostart(app: AppHandle, enabled: bool) -> Result<Snapshot, String> {
 }
 
 #[tauri::command]
-fn claude_connect(app: AppHandle) -> Result<Snapshot, String> {
+/// `chain`: keep the user's existing status line and run it behind QuotaDeck.
+fn claude_connect(app: AppHandle, chain: Option<bool>) -> Result<Snapshot, String> {
     let executable = std::env::current_exe().map_err(|_| "bridgeFailed".to_string())?;
-    claude::connect(&executable).map_err(|error| match error {
+    let result = if chain.unwrap_or(false) {
+        claude::connect_chained(&executable)
+    } else {
+        claude::connect(&executable)
+    };
+    result.map_err(|error| match error {
         BridgeError::Occupied => "bridgeOccupied".to_string(),
         BridgeError::InvalidSettings => "bridgeInvalidSettings".to_string(),
         BridgeError::UnsafePath => "bridgeUnsafePath".to_string(),
         BridgeError::Changed => "bridgeChanged".to_string(),
-        BridgeError::Io => "bridgeFailed".to_string(),
+        BridgeError::NothingToChain | BridgeError::Io => "bridgeFailed".to_string(),
     })?;
     wake(&app);
     Ok(snapshot(&app))

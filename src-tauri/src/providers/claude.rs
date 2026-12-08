@@ -25,6 +25,27 @@ pub fn data_file() -> Option<PathBuf> {
     Some(base.join("QuotaDeck").join("claude-rate-limits.json"))
 }
 
+/// Where QuotaDeck keeps the user's own status line while it is chained behind QuotaDeck.
+/// Outside the install folder, so an update or reinstall never loses it. Same folder as the app's
+/// settings (Tauri's config dir for the `dev.thread.quotadeck` identifier).
+pub fn chain_file() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .or_else(|| home_dir().map(|home| home.join(".config")))?;
+    Some(
+        base.join("dev.thread.quotadeck")
+            .join("claude-chained-statusline.json"),
+    )
+}
+
+/// The user's own status line that QuotaDeck runs after reading the limits, if chained.
+pub fn chained_status_line() -> Option<Value> {
+    let text = fs::read_to_string(chain_file()?).ok()?;
+    serde_json::from_str::<Value>(&text)
+        .ok()
+        .filter(Value::is_object)
+}
+
 pub fn claude_dir() -> Option<PathBuf> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
@@ -51,7 +72,77 @@ pub fn run_bridge() {
     if let (Some(record), Some(path)) = (capture(&input, now), data_file()) {
         save_record(&path, &record, now);
     }
-    println!("{}", status_text(&input));
+    // Chained: the user's own status line gets the same input and its output is shown unchanged.
+    let chained = chained_status_line()
+        .as_ref()
+        .and_then(|line| line.get("command")?.as_str().map(str::to_owned))
+        .and_then(|command| run_chained(&command, &input));
+    match chained {
+        Some(output) => print!("{output}"),
+        None => println!("{}", status_text(&input)),
+    }
+}
+
+/// Runs the user's status line command the way Claude Code does on this system: Git Bash when it
+/// is available, otherwise PowerShell. Returns its output, or None if it failed or took too long.
+pub fn run_chained(command: &str, input: &str) -> Option<String> {
+    let mut process = chained_shell(command);
+    process
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        process.creation_flags(0x0800_0000);
+    }
+    let output = crate::process::run_with_input(
+        process,
+        Some(input.as_bytes().to_vec()),
+        std::time::Duration::from_secs(5),
+    )
+    .ok()?;
+    (!output.trim().is_empty()).then_some(output)
+}
+
+fn chained_shell(command: &str) -> std::process::Command {
+    if let Some(bash) = git_bash() {
+        let mut process = std::process::Command::new(bash);
+        process.args(["-c", command]);
+        return process;
+    }
+    if cfg!(windows) {
+        let mut process = std::process::Command::new("powershell.exe");
+        process.args(["-NoProfile", "-NonInteractive", "-Command", command]);
+        process
+    } else {
+        let mut process = std::process::Command::new("sh");
+        process.args(["-c", command]);
+        process
+    }
+}
+
+/// Git for Windows' bash, never WSL's `C:\Windows\System32\bash.exe`.
+fn git_bash() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    if let Some(path) = std::env::var_os("CLAUDE_CODE_GIT_BASH_PATH")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+    {
+        return Some(path);
+    }
+    let git = match crate::process::find_on_path("git")? {
+        crate::process::Launcher::Native(path) | crate::process::Launcher::Shim(path) => path,
+    };
+    // git.exe lives in <Git>\cmd or <Git>\bin; bash.exe in <Git>\bin or <Git>\usr\bin.
+    let root = git.parent()?.parent()?;
+    [
+        root.join("bin").join("bash.exe"),
+        root.join("usr").join("bin").join("bash.exe"),
+    ]
+    .into_iter()
+    .find(|candidate| candidate.is_file())
 }
 
 /// Several Claude Code sessions can run the bridge at once: each writes its own temporary file,
@@ -200,8 +291,9 @@ pub fn parse_record(text: &str) -> Option<(Vec<QuotaGroup>, i64)> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 pub enum BridgeState {
-    /// Claude Code's settings point the status line at QuotaDeck.
-    Connected,
+    /// Claude Code's settings point the status line at QuotaDeck. `chained`: the user's own
+    /// status line runs behind QuotaDeck and is still what Claude Code shows.
+    Connected { chained: bool },
     /// No status line is configured; QuotaDeck can connect.
     Available,
     /// Another status line is configured; QuotaDeck will not replace it.
@@ -218,6 +310,8 @@ pub enum BridgeError {
     UnsafePath,
     /// Claude Code changed its settings while QuotaDeck was editing them.
     Changed,
+    /// Chaining needs an existing status line command to run.
+    NothingToChain,
     Io,
 }
 
@@ -312,7 +406,9 @@ pub fn bridge_state() -> BridgeState {
     };
     match fs::read_to_string(dir.join("settings.json")) {
         Err(_) => BridgeState::Available,
-        Ok(text) if is_ours(&text) => BridgeState::Connected,
+        Ok(text) if is_ours(&text) => BridgeState::Connected {
+            chained: chained_status_line().is_some(),
+        },
         Ok(text) => match serde_json::from_str::<Value>(&text) {
             Ok(value) if value.get("statusLine").is_some() => BridgeState::Occupied,
             Ok(_) => BridgeState::Available,
@@ -322,6 +418,28 @@ pub fn bridge_state() -> BridgeState {
 }
 
 /// Adds QuotaDeck as the status line. Keeps every other setting and key order; refuses to replace a foreign status line.
+/// Puts QuotaDeck in front of an existing status line. Returns the new settings and the user's
+/// original status line, which QuotaDeck then runs itself. Display options such as `padding`
+/// stay as the user set them; only the command changes.
+pub fn chain_onto(settings: &str, command: &str) -> Result<(String, Value), BridgeError> {
+    let mut value: Value =
+        serde_json::from_str(settings).map_err(|_| BridgeError::InvalidSettings)?;
+    let object = value.as_object_mut().ok_or(BridgeError::InvalidSettings)?;
+    let original = object
+        .get("statusLine")
+        .filter(|line| !status_line_is_ours(line))
+        .filter(|line| line.get("command").and_then(Value::as_str).is_some())
+        .cloned()
+        .ok_or(BridgeError::NothingToChain)?;
+    let mut ours = original.clone();
+    let line = ours.as_object_mut().ok_or(BridgeError::InvalidSettings)?;
+    line.insert("type".into(), json!("command"));
+    line.insert("command".into(), json!(command));
+    object.insert("statusLine".into(), ours);
+    let text = serde_json::to_string_pretty(&value).map_err(|_| BridgeError::InvalidSettings)?;
+    Ok((text + "\n", original))
+}
+
 pub fn with_bridge(settings: Option<&str>, command: &str) -> Result<String, BridgeError> {
     let mut value: Value = match settings.map(str::trim) {
         None | Some("") => Value::Object(Map::new()),
@@ -344,16 +462,21 @@ pub fn with_bridge(settings: Option<&str>, command: &str) -> Result<String, Brid
 }
 
 /// Removes the status line only if it is QuotaDeck's.
-pub fn without_bridge(settings: &str) -> Result<Option<String>, BridgeError> {
+/// Removes QuotaDeck's status line, putting the user's original back when it was chained.
+pub fn without_bridge(
+    settings: &str,
+    original: Option<&Value>,
+) -> Result<Option<String>, BridgeError> {
     if !is_ours(settings) {
         return Ok(None);
     }
     let mut value: Value =
         serde_json::from_str(settings).map_err(|_| BridgeError::InvalidSettings)?;
-    value
-        .as_object_mut()
-        .ok_or(BridgeError::InvalidSettings)?
-        .remove("statusLine");
+    let object = value.as_object_mut().ok_or(BridgeError::InvalidSettings)?;
+    match original {
+        Some(original) => object.insert("statusLine".into(), original.clone()),
+        None => object.remove("statusLine"),
+    };
     serde_json::to_string_pretty(&value)
         .map(|text| Some(text + "\n"))
         .map_err(|_| BridgeError::InvalidSettings)
@@ -367,15 +490,38 @@ pub fn connect(executable: &Path) -> Result<(), BridgeError> {
     replace_settings(&path, current.as_deref(), &updated)
 }
 
+/// Connects in front of the user's existing status line, which keeps working unchanged.
+pub fn connect_chained(executable: &Path) -> Result<(), BridgeError> {
+    let path = settings_file().ok_or(BridgeError::Io)?;
+    let chain = chain_file().ok_or(BridgeError::Io)?;
+    let command = bridge_command(executable).ok_or(BridgeError::UnsafePath)?;
+    let current = read_settings(&path)?.ok_or(BridgeError::NothingToChain)?;
+    let (updated, original) = chain_onto(&current, &command)?;
+    // The original is saved first: if anything later fails, nothing of the user's is lost.
+    if let Some(parent) = chain.parent() {
+        fs::create_dir_all(parent).map_err(|_| BridgeError::Io)?;
+    }
+    let text = serde_json::to_string_pretty(&original).map_err(|_| BridgeError::Io)?;
+    fs::write(&chain, text).map_err(|_| BridgeError::Io)?;
+    replace_settings(&path, Some(&current), &updated).inspect_err(|_| {
+        let _ = fs::remove_file(&chain);
+    })
+}
+
 pub fn disconnect() -> Result<(), BridgeError> {
     let path = settings_file().ok_or(BridgeError::Io)?;
+    let original = chained_status_line();
     let Some(current) = read_settings(&path)? else {
         return Ok(());
     };
-    match without_bridge(&current)? {
-        Some(updated) => replace_settings(&path, Some(&current), &updated),
-        None => Ok(()),
+    if let Some(updated) = without_bridge(&current, original.as_ref())? {
+        replace_settings(&path, Some(&current), &updated)?;
     }
+    // Only once the user's status line is back in settings.json.
+    if let Some(chain) = chain_file() {
+        let _ = fs::remove_file(chain);
+    }
+    Ok(())
 }
 
 /// `None` only when the file does not exist. Any other read failure (locked, not UTF-8) stops the
@@ -501,7 +647,7 @@ mod tests {
             r#"{"statusLine":{"type":"command","command":"node line.js --claude-statusline"}}"#;
         assert!(!is_ours(wrapper));
         assert_eq!(with_bridge(Some(wrapper), OURS), Err(BridgeError::Occupied));
-        assert_eq!(without_bridge(wrapper), Ok(None));
+        assert_eq!(without_bridge(wrapper, None), Ok(None));
     }
 
     #[test]
@@ -526,7 +672,7 @@ mod tests {
             with_bridge(Some(settings), OURS),
             Err(BridgeError::Occupied)
         );
-        assert_eq!(without_bridge(settings), Ok(None));
+        assert_eq!(without_bridge(settings, None), Ok(None));
     }
 
     #[test]
@@ -545,7 +691,7 @@ mod tests {
     #[test]
     fn disconnect_removes_only_our_entry() {
         let connected = with_bridge(Some(r#"{"model":"opus"}"#), OURS).unwrap();
-        let removed = without_bridge(&connected).unwrap().unwrap();
+        let removed = without_bridge(&connected, None).unwrap().unwrap();
         let value: Value = serde_json::from_str(&removed).unwrap();
         assert_eq!(value, json!({"model": "opus"}));
     }
@@ -602,5 +748,48 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), newer);
         assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn chaining_keeps_the_users_status_line_and_its_display_options() {
+        let settings = r#"{"model":"opus","statusLine":{"type":"command","command":"bash ~/.claude/statusline-command.sh","padding":2}}"#;
+        let (updated, original) = chain_onto(settings, OURS).unwrap();
+        let value: Value = serde_json::from_str(&updated).unwrap();
+        assert_eq!(value["statusLine"]["command"], OURS);
+        assert_eq!(
+            value["statusLine"]["padding"], 2,
+            "the user's padding is kept"
+        );
+        assert_eq!(value["model"], "opus");
+        assert!(is_ours(&updated));
+        assert_eq!(original["command"], "bash ~/.claude/statusline-command.sh");
+        // Disconnecting puts the original back exactly.
+        let restored = without_bridge(&updated, Some(&original)).unwrap().unwrap();
+        let restored: Value = serde_json::from_str(&restored).unwrap();
+        assert_eq!(restored, serde_json::from_str::<Value>(settings).unwrap());
+    }
+
+    #[test]
+    fn chaining_needs_a_foreign_command() {
+        assert_eq!(
+            chain_onto(r#"{"model":"x"}"#, OURS),
+            Err(BridgeError::NothingToChain)
+        );
+        let ours = with_bridge(None, OURS).unwrap();
+        assert_eq!(chain_onto(&ours, OURS), Err(BridgeError::NothingToChain));
+        assert_eq!(
+            chain_onto("{ broken", OURS),
+            Err(BridgeError::InvalidSettings)
+        );
+    }
+
+    #[test]
+    fn the_chained_command_gets_the_input_and_its_output_is_passed_through() {
+        if git_bash().is_none() && cfg!(windows) {
+            return; // needs Git Bash, as Claude Code itself does on Windows
+        }
+        let output = run_chained("read line; echo \"got: $line\"", "{\"x\":1}\n").unwrap();
+        assert_eq!(output.trim(), "got: {\"x\":1}");
+        assert_eq!(run_chained("exit 3", "{}"), None);
     }
 }

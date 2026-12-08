@@ -131,7 +131,7 @@ export default function App() {
             busy={busy}
             onSave={save}
             onAutostart={enabled => run("set_autostart", { enabled })}
-            onBridge={connect => run(connect ? "claude_connect" : "claude_disconnect")}
+            onBridge={(connect, chain) => (connect ? run("claude_connect", { chain }) : run("claude_disconnect"))}
             onPreviewOpacity={setPreviewOpacity}
           />
         ) : mini ? (
@@ -148,7 +148,7 @@ export default function App() {
               threshold={snapshot.settings.lowThreshold}
               bridge={snapshot.bridge}
               busy={busy}
-              onConnect={() => run("claude_connect")}
+              onConnect={chain => run("claude_connect", { chain })}
             />
           ))
         )}

@@ -7,5 +7,9 @@ fn main() {
         quotadeck_lib::run_bridge();
         return;
     }
+    if std::env::args().any(|argument| argument == quotadeck_lib::DISCONNECT_FLAG) {
+        quotadeck_lib::disconnect_bridge();
+        return;
+    }
     quotadeck_lib::run()
 }

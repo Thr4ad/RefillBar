@@ -30,7 +30,7 @@ interface Props {
   threshold: number;
   bridge: BridgeState;
   busy: boolean;
-  onConnect: () => void;
+  onConnect: (chain: boolean) => void;
 }
 
 /** Dense view for a small widget: one line per quota group, the two windows side by side. */
@@ -41,12 +41,12 @@ export function CompactCard({ report, language, now, threshold, bridge, busy, on
       <header className="flex items-center gap-1.5 text-xs">
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot[report.status]}`} title={t(statusKey[report.status])} />
         <span className="truncate font-semibold text-neutral-100">{report.name}</span>
-        {report.groups.length === 0 && !(report.status === "notConnected" && bridge.state === "available") && (
+        {report.groups.length === 0 && !(report.status === "notConnected" && bridge.state !== "unavailable") && (
           <span className="ml-auto truncate text-[11px] text-neutral-500">{t(statusKey[report.status])}</span>
         )}
-        {report.status === "notConnected" && bridge.state === "available" && (
-          <button type="button" disabled={busy} onClick={onConnect} className="ml-auto shrink-0 rounded bg-sky-600 px-1.5 text-[11px] text-white hover:bg-sky-500 disabled:opacity-50">
-            {t("connect")}
+        {report.status === "notConnected" && (bridge.state === "available" || bridge.state === "occupied") && (
+          <button type="button" disabled={busy} onClick={() => onConnect(bridge.state === "occupied")} title={bridge.state === "occupied" ? t("claudeChainHint") : t("claudeConnectHint")} className="ml-auto shrink-0 rounded bg-sky-600 px-1.5 text-[11px] text-white hover:bg-sky-500 disabled:opacity-50">
+            {bridge.state === "occupied" ? t("chain") : t("connect")}
           </button>
         )}
       </header>

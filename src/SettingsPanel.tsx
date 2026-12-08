@@ -11,7 +11,7 @@ interface Props {
   busy: boolean;
   onSave: (settings: Settings) => void;
   onAutostart: (enabled: boolean) => void;
-  onBridge: (connect: boolean) => void;
+  onBridge: (connect: boolean, chain: boolean) => void;
   /** Live opacity while the slider moves; null when it is released. */
   onPreviewOpacity: (opacity: number | null) => void;
 }
@@ -97,15 +97,15 @@ export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, o
       <Row label={t("autostart")}>
         <Toggle checked={snapshot.autostart} disabled={busy} label={t("autostart")} onChange={onAutostart} />
       </Row>
-      <Row label={t("claudeBridge")} hint={t(bridgeLabel[bridge.state])}>
+      <Row label={t("claudeBridge")} hint={bridge.state === "connected" && bridge.chained ? t("bridgeConnectedChained") : t(bridgeLabel[bridge.state])}>
         {bridge.state === "connected" && (
-          <button type="button" disabled={busy} onClick={() => onBridge(false)} className="rounded border border-neutral-700 px-2 py-1 hover:bg-neutral-800 disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => onBridge(false, false)} className="rounded border border-neutral-700 px-2 py-1 hover:bg-neutral-800 disabled:opacity-50">
             {t("disconnect")}
           </button>
         )}
-        {bridge.state === "available" && (
-          <button type="button" disabled={busy} onClick={() => onBridge(true)} className="rounded bg-sky-600 px-2 py-1 text-white hover:bg-sky-500 disabled:opacity-50">
-            {t("connect")}
+        {(bridge.state === "available" || bridge.state === "occupied") && (
+          <button type="button" disabled={busy} title={bridge.state === "occupied" ? t("claudeChainHint") : undefined} onClick={() => onBridge(true, bridge.state === "occupied")} className="rounded bg-sky-600 px-2 py-1 text-white hover:bg-sky-500 disabled:opacity-50">
+            {bridge.state === "occupied" ? t("chain") : t("connect")}
           </button>
         )}
       </Row>
