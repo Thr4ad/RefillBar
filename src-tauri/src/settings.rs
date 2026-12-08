@@ -121,7 +121,7 @@ mod tests {
             }
         );
         let path =
-            std::env::temp_dir().join(format!("quotadeck-settings-{}.json", std::process::id()));
+            std::env::temp_dir().join(format!("refillbar-settings-{}.json", std::process::id()));
         partial.save(&path).unwrap();
         assert_eq!(Settings::load(&path), partial);
         fs::remove_file(path).unwrap();

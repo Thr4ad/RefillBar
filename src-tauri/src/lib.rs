@@ -26,7 +26,7 @@ use settings::Settings;
 
 pub use providers::claude::{BRIDGE_FLAG, run_bridge};
 
-/// Run by the uninstaller: gives Claude Code its own status line back before QuotaDeck is removed.
+/// Run by the uninstaller: gives Claude Code its own status line back before RefillBar is removed.
 pub const DISCONNECT_FLAG: &str = "--claude-disconnect";
 
 pub fn disconnect_bridge() {
@@ -122,7 +122,7 @@ fn apply_window_settings(app: &AppHandle, settings: &Settings) {
     }
 }
 
-/// The widget's own close button: QuotaDeck keeps running in the tray.
+/// The widget's own close button: RefillBar keeps running in the tray.
 #[tauri::command]
 fn hide_window(app: AppHandle) {
     save_placement(&app);
@@ -165,7 +165,7 @@ fn set_autostart(app: AppHandle, enabled: bool) -> Result<Snapshot, String> {
 }
 
 #[tauri::command]
-/// `chain`: keep the user's existing status line and run it behind QuotaDeck.
+/// `chain`: keep the user's existing status line and run it behind RefillBar.
 fn claude_connect(app: AppHandle, chain: Option<bool>) -> Result<Snapshot, String> {
     let executable = claude::bridge_program().ok_or_else(|| "bridgeFailed".to_string())?;
     let result = if chain.unwrap_or(false) {
@@ -321,10 +321,10 @@ fn update_tray(app: &AppHandle, reports: &[ProviderReport], threshold: f64) {
         })
         .collect();
     let tooltip = if lines.is_empty() {
-        "QuotaDeck".to_string()
+        "RefillBar".to_string()
     } else {
         format!(
-            "QuotaDeck
+            "RefillBar
 {}",
             lines.join(
                 "
@@ -403,7 +403,7 @@ pub fn run() {
                 wake: Mutex::new(sender),
             });
 
-            let show = MenuItem::with_id(app, "show", "Show QuotaDeck", true, None::<&str>)?;
+            let show = MenuItem::with_id(app, "show", "Show RefillBar", true, None::<&str>)?;
             let refresh = MenuItem::with_id(app, "refresh", "Refresh", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(
@@ -411,7 +411,7 @@ pub fn run() {
                 &[&show, &refresh, &PredefinedMenuItem::separator(app)?, &quit],
             )?;
             let mut tray = TrayIconBuilder::with_id("main")
-                .tooltip("QuotaDeck")
+                .tooltip("RefillBar")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -443,7 +443,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            // Closing the window keeps QuotaDeck in the tray; Quit is in the tray menu.
+            // Closing the window keeps RefillBar in the tray; Quit is in the tray menu.
             WindowEvent::CloseRequested { api, .. } => {
                 let _ = window.hide();
                 api.prevent_close();
@@ -463,5 +463,5 @@ pub fn run() {
             claude_disconnect
         ])
         .run(tauri::generate_context!())
-        .expect("error while running QuotaDeck");
+        .expect("error while running RefillBar");
 }

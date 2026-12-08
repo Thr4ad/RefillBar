@@ -89,7 +89,7 @@ export default function App() {
       {/* The whole bar drags the widget; only elements carrying the attribute start a drag. */}
       <header data-tauri-drag-region className="flex h-6 shrink-0 cursor-move items-center gap-px border-b border-neutral-800/70 pl-2 pr-0.5">
         <h1 data-tauri-drag-region className="mr-auto truncate text-[11px] font-semibold tracking-tight text-neutral-400">
-          QuotaDeck
+          RefillBar
         </h1>
         {!showSettings && (
           <IconButton label={refreshing ? t("refreshing") : t("refresh")} disabled={refreshing} spin={refreshing} onClick={() => invoke("refresh_now")}>

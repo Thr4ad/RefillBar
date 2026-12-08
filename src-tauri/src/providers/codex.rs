@@ -105,7 +105,7 @@ fn read_live(launcher: &Launcher) -> Result<Vec<QuotaGroup>, String> {
     let mut session =
         LineSession::start(launcher.command(&["app-server"]), Duration::from_secs(20))?;
     let initialize = json!({"id": 1, "method": "initialize", "params": {
-        "clientInfo": {"name": "quotadeck", "title": "QuotaDeck", "version": env!("CARGO_PKG_VERSION")},
+        "clientInfo": {"name": "refillbar", "title": "RefillBar", "version": env!("CARGO_PKG_VERSION")},
         "capabilities": null}});
     session.send(&initialize.to_string())?;
     wait_for_response(&mut session, 1)?;
@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn finds_the_newest_logged_record() {
-        let root = std::env::temp_dir().join(format!("quotadeck-codex-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("refillbar-codex-{}", std::process::id()));
         let day = |path: &str| root.join("sessions").join(path);
         fs::create_dir_all(day("2026/12/07")).unwrap();
         fs::create_dir_all(day("2026/12/08")).unwrap();

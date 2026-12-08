@@ -1,4 +1,4 @@
-# Contributing to QuotaDeck
+# Contributing to RefillBar
 
 ## Development Setup
 

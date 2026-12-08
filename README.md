@@ -1,8 +1,8 @@
-# QuotaDeck
+# RefillBar
 
-<p align="center"><img src="docs/demo.gif" alt="QuotaDeck widget: detailed view, compact view, one-line view and see-through mode" width="440"></p>
+<p align="center"><img src="docs/demo.gif" alt="RefillBar widget: detailed view, compact view, one-line view and see-through mode" width="440"></p>
 
-QuotaDeck is a small desktop widget for Windows, macOS and Linux that displays remaining usage quota for Codex, Claude Code, and Antigravity. It is built with Tauri v2, Rust, React, TypeScript, and Tailwind CSS.
+RefillBar is a small desktop widget for Windows, macOS and Linux that displays remaining usage quota for Codex, Claude Code, and Antigravity. It is built with Tauri v2, Rust, React, TypeScript, and Tailwind CSS.
 
 ## Provider Support
 
@@ -25,10 +25,10 @@ QuotaDeck is a small desktop widget for Windows, macOS and Linux that displays r
 ## Privacy
 
 - Runs locally with no backend, no paid API, and no telemetry.
-- QuotaDeck makes no network calls itself; only the underlying CLIs communicate with their respective services.
+- RefillBar makes no network calls itself; only the underlying CLIs communicate with their respective services.
 - Never reads OAuth tokens or credential files, and stores no credentials.
 - Persists only rate-limit numbers, reset timestamps, and user preferences:
-  - Claude Code bridge data: `claude-rate-limits.json` in `%LOCALAPPDATA%\QuotaDeck` (Windows), `~/Library/Application Support/QuotaDeck` (macOS) or `~/.local/share/QuotaDeck` (Linux)
+  - Claude Code bridge data: `claude-rate-limits.json` in `%LOCALAPPDATA%\RefillBar` (Windows), `~/Library/Application Support/RefillBar` (macOS) or `~/.local/share/RefillBar` (Linux)
   - Application settings: `settings.json` in the application config directory
 - Never estimates or guesses quota from local token counts.
 
@@ -45,26 +45,26 @@ Download the file for your system from GitHub Releases:
 
 | System | File | Notes |
 |---|---|---|
-| Windows | `QuotaDeck_<version>_x64-setup.exe` | Per-user install, no administrator rights. |
-| macOS | `QuotaDeck_<version>_universal.dmg` | Drag QuotaDeck to Applications. It lives in the menu bar, not the Dock. |
+| Windows | `RefillBar_<version>_x64-setup.exe` | Per-user install, no administrator rights. |
+| macOS | `RefillBar_<version>_universal.dmg` | Drag RefillBar to Applications. It lives in the menu bar, not the Dock. |
 | Linux | `.AppImage`, `.deb` or `.rpm` | The AppImage needs no install: `chmod +x` and run. |
 
 Release binaries are not code-signed yet:
 
 - **Windows:** SmartScreen may show "Windows protected your PC". Choose **More info** > **Run anyway**.
-- **macOS:** the first time, right-click QuotaDeck in Applications and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/QuotaDeck.app`.
+- **macOS:** the first time, right-click RefillBar in Applications and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/RefillBar.app`.
 
 ## Claude Code Connection
 
 Claude Code exposes subscription plan rate limits only to its configured status line command (supported on Pro, Max, and Ultra plans after the first assistant response in a session; API-key usage has no plan limits).
 
-- Click **Connect** in QuotaDeck to register QuotaDeck as Claude Code's status line command in `~/.claude/settings.json`.
-- Already have a status line? Click **Connect alongside**: QuotaDeck reads the limits and then runs your status line with the same input, so Claude Code shows exactly what it showed before. Your original entry is kept and restored on **Disconnect** and when QuotaDeck is uninstalled on Windows. On macOS and Linux, click **Disconnect** before deleting the app.
+- Click **Connect** in RefillBar to register RefillBar as Claude Code's status line command in `~/.claude/settings.json`.
+- Already have a status line? Click **Connect alongside**: RefillBar reads the limits and then runs your status line with the same input, so Claude Code shows exactly what it showed before. Your original entry is kept and restored on **Disconnect** and when RefillBar is uninstalled on Windows. On macOS and Linux, click **Disconnect** before deleting the app.
 - Only the `statusLine` entry is added; every other setting and its order is kept. No copy of the settings file is made, because it may contain secrets. If Claude Code changes the file at the same moment, nothing is written.
-- The command is the installed QuotaDeck program (or the AppImage file) followed by `--claude-statusline`. It keeps only `rate_limits` from the status line input (no session id, paths or model) and prints a one-line summary.
+- The command is the installed RefillBar program (or the AppImage file) followed by `--claude-statusline`. It keeps only `rate_limits` from the status line input (no session id, paths or model) and prints a one-line summary.
 - A status line set by another tool is never overwritten; it can only be chained as described above.
 - Quota values update only while Claude Code is actively used.
-- Click **Disconnect** to remove QuotaDeck's entry; settings not created by QuotaDeck are left unchanged.
+- Click **Disconnect** to remove RefillBar's entry; settings not created by RefillBar are left unchanged.
 
 ## Build from Source
 
@@ -107,4 +107,4 @@ Released under the MIT License.
 
 ## Disclaimer
 
-QuotaDeck is an independent open-source project and is not affiliated with, endorsed by, or sponsored by OpenAI, Anthropic, or Google. All product names belong to their respective owners.
+RefillBar is an independent open-source project and is not affiliated with, endorsed by, or sponsored by OpenAI, Anthropic, or Google. All product names belong to their respective owners.

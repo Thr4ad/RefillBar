@@ -1,5 +1,5 @@
 //! Claude Code: the only official source of plan limits is the JSON Claude Code sends to a
-//! status line command. QuotaDeck can act as that command: it saves `rate_limits` to a local
+//! status line command. RefillBar can act as that command: it saves `rate_limits` to a local
 //! file and prints a short status line. The app reads the file. No token is ever read.
 
 use std::fs;
@@ -21,23 +21,23 @@ pub const BRIDGE_FLAG: &str = "--claude-statusline";
 pub fn data_file() -> Option<PathBuf> {
     Some(
         crate::dirs::data_dir()?
-            .join("QuotaDeck")
+            .join("RefillBar")
             .join("claude-rate-limits.json"),
     )
 }
 
-/// Where QuotaDeck keeps the user's own status line while it is chained behind QuotaDeck.
+/// Where RefillBar keeps the user's own status line while it is chained behind RefillBar.
 /// Outside the install folder, so an update or reinstall never loses it. Same folder as the app's
-/// settings (Tauri's config dir for the `dev.thread.quotadeck` identifier).
+/// settings (Tauri's config dir for the `dev.thread.refillbar` identifier).
 pub fn chain_file() -> Option<PathBuf> {
     Some(
         crate::dirs::config_dir()?
-            .join("dev.thread.quotadeck")
+            .join("dev.thread.refillbar")
             .join("claude-chained-statusline.json"),
     )
 }
 
-/// The user's own status line that QuotaDeck runs after reading the limits, if chained.
+/// The user's own status line that RefillBar runs after reading the limits, if chained.
 pub fn chained_status_line() -> Option<Value> {
     let text = fs::read_to_string(chain_file()?).ok()?;
     serde_json::from_str::<Value>(&text)
@@ -57,7 +57,7 @@ pub fn settings_file() -> Option<PathBuf> {
 
 // ---------------------------------------------------------------- bridge (runs inside Claude Code)
 
-/// Entry point for `quotadeck --claude-statusline`. Must be fast and must never fail loudly.
+/// Entry point for `refillbar --claude-statusline`. Must be fast and must never fail loudly.
 pub fn run_bridge() {
     let mut input = String::new();
     if std::io::stdin()
@@ -214,9 +214,9 @@ pub fn status_text(input: &str) -> String {
         .flatten()
         .collect();
     if parts.is_empty() {
-        "QuotaDeck".into()
+        "RefillBar".into()
     } else {
-        format!("QuotaDeck · {}", parts.join(" · "))
+        format!("RefillBar · {}", parts.join(" · "))
     }
 }
 
@@ -292,12 +292,12 @@ pub fn parse_record(text: &str) -> Option<(Vec<QuotaGroup>, i64)> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", tag = "state")]
 pub enum BridgeState {
-    /// Claude Code's settings point the status line at QuotaDeck. `chained`: the user's own
-    /// status line runs behind QuotaDeck and is still what Claude Code shows.
+    /// Claude Code's settings point the status line at RefillBar. `chained`: the user's own
+    /// status line runs behind RefillBar and is still what Claude Code shows.
     Connected { chained: bool },
-    /// No status line is configured; QuotaDeck can connect.
+    /// No status line is configured; RefillBar can connect.
     Available,
-    /// Another status line is configured; QuotaDeck will not replace it.
+    /// Another status line is configured; RefillBar will not replace it.
     Occupied,
     /// Claude Code is not installed or its settings cannot be read.
     Unavailable,
@@ -309,7 +309,7 @@ pub enum BridgeError {
     InvalidSettings,
     /// The executable path cannot be written as a command both shells run the same way.
     UnsafePath,
-    /// Claude Code changed its settings while QuotaDeck was editing them.
+    /// Claude Code changed its settings while RefillBar was editing them.
     Changed,
     /// Chaining needs an existing status line command to run.
     NothingToChain,
@@ -379,8 +379,8 @@ fn short_path(_path: &Path) -> Option<String> {
     None
 }
 
-/// True only for a command QuotaDeck wrote: one executable named quotadeck(.exe), then the flag.
-/// Another tool that merely passes the same flag is not QuotaDeck's.
+/// True only for a command RefillBar wrote: one executable named refillbar(.exe), then the flag.
+/// Another tool that merely passes the same flag is not RefillBar's.
 pub fn command_is_ours(command: &str) -> bool {
     let Some(program) = command.trim().strip_suffix(BRIDGE_FLAG).map(str::trim_end) else {
         return false;
@@ -404,12 +404,12 @@ pub fn command_is_ours(command: &str) -> bool {
         .next()
         .unwrap_or(program)
         .to_ascii_lowercase();
-    // The 8.3 short form of quotadeck.exe is QUOTAD~1.EXE (or ~2, ~3...).
-    name == "quotadeck.exe"
-        || name == "quotadeck"
-        || (name.starts_with("quotad~") && name.ends_with(".exe"))
-        // Linux AppImage, e.g. QuotaDeck_0.1.0_amd64.AppImage
-        || (name.starts_with("quotadeck") && name.ends_with(".appimage"))
+    // The 8.3 short form of refillbar.exe is REFILL~1.EXE (or ~2, ~3...).
+    name == "refillbar.exe"
+        || name == "refillbar"
+        || (name.starts_with("refill~") && name.ends_with(".exe"))
+        // Linux AppImage, e.g. RefillBar_0.1.0_amd64.AppImage
+        || (name.starts_with("refillbar") && name.ends_with(".appimage"))
 }
 
 fn status_line_is_ours(status_line: &Value) -> bool {
@@ -444,9 +444,9 @@ pub fn bridge_state() -> BridgeState {
     }
 }
 
-/// Adds QuotaDeck as the status line. Keeps every other setting and key order; refuses to replace a foreign status line.
-/// Puts QuotaDeck in front of an existing status line. Returns the new settings and the user's
-/// original status line, which QuotaDeck then runs itself. Display options such as `padding`
+/// Adds RefillBar as the status line. Keeps every other setting and key order; refuses to replace a foreign status line.
+/// Puts RefillBar in front of an existing status line. Returns the new settings and the user's
+/// original status line, which RefillBar then runs itself. Display options such as `padding`
 /// stay as the user set them; only the command changes.
 pub fn chain_onto(settings: &str, command: &str) -> Result<(String, Value), BridgeError> {
     let mut value: Value =
@@ -488,8 +488,8 @@ pub fn with_bridge(settings: Option<&str>, command: &str) -> Result<String, Brid
         .map_err(|_| BridgeError::InvalidSettings)
 }
 
-/// Removes the status line only if it is QuotaDeck's.
-/// Removes QuotaDeck's status line, putting the user's original back when it was chained.
+/// Removes the status line only if it is RefillBar's.
+/// Removes RefillBar's status line, putting the user's original back when it was chained.
 pub fn without_bridge(
     settings: &str,
     original: Option<&Value>,
@@ -630,43 +630,43 @@ mod tests {
 
     #[test]
     fn status_text_is_short() {
-        assert_eq!(status_text(STATUS), "QuotaDeck · 5h 76% left · 7d 59% left");
-        assert_eq!(status_text("{}"), "QuotaDeck");
+        assert_eq!(status_text(STATUS), "RefillBar · 5h 76% left · 7d 59% left");
+        assert_eq!(status_text("{}"), "RefillBar");
     }
 
-    const OURS: &str = "C:/Users/me/AppData/Local/QuotaDeck/quotadeck.exe --claude-statusline";
+    const OURS: &str = "C:/Users/me/AppData/Local/RefillBar/refillbar.exe --claude-statusline";
 
     #[test]
     fn the_command_runs_the_same_in_bash_and_powershell() {
         assert_eq!(
             bridge_command(Path::new(
-                r"C:\Users\me\AppData\Local\QuotaDeck\quotadeck.exe"
+                r"C:\Users\me\AppData\Local\RefillBar\refillbar.exe"
             ))
             .as_deref(),
             Some(OURS)
         );
         // Quotes, `$` and spaces would be read differently by the two shells.
-        assert!(!plain("C:/Program Files/QuotaDeck/quotadeck.exe"));
-        assert!(!plain("C:/Users/a$b/quotadeck.exe"));
-        assert!(!plain("\"C:/x/quotadeck.exe\""));
-        assert!(plain("C:/PROGRA~1/QUOTAD~1/QUOTAD~1.EXE"));
+        assert!(!plain("C:/Program Files/RefillBar/refillbar.exe"));
+        assert!(!plain("C:/Users/a$b/refillbar.exe"));
+        assert!(!plain("\"C:/x/refillbar.exe\""));
+        assert!(plain("C:/PROGRA~1/REFILL~1/REFILL~1.EXE"));
     }
 
     #[test]
-    fn only_quotadecks_own_command_counts_as_ours() {
+    fn only_refillbars_own_command_counts_as_ours() {
         assert!(command_is_ours(OURS));
         assert!(command_is_ours(
-            "C:/PROGRA~1/QuotaDeck/QUOTAD~1.EXE --claude-statusline"
+            "C:/PROGRA~1/RefillBar/REFILL~1.EXE --claude-statusline"
         ));
         assert!(command_is_ours(
-            "\"C:/Program Files/QuotaDeck/quotadeck.exe\" --claude-statusline"
+            "\"C:/Program Files/RefillBar/refillbar.exe\" --claude-statusline"
         ));
         for foreign in [
             "node my-line.js --claude-statusline",
             "C:/tools/wrapper.exe --claude-statusline",
-            "bash -c 'quotadeck.exe --claude-statusline'",
-            "C:/x/quotadeck.exe --claude-statusline && rm -rf ~",
-            "C:/x/quotadeck.exe",
+            "bash -c 'refillbar.exe --claude-statusline'",
+            "C:/x/refillbar.exe --claude-statusline && rm -rf ~",
+            "C:/x/refillbar.exe",
         ] {
             assert!(!command_is_ours(foreign), "{foreign}");
         }
@@ -689,7 +689,7 @@ mod tests {
         assert_eq!(keys, ["model", "hooks", "permissions", "statusLine"]);
         assert!(is_ours(&updated));
         // Reconnecting replaces only our own entry.
-        assert!(with_bridge(Some(&updated), "D:/new/quotadeck.exe --claude-statusline").is_ok());
+        assert!(with_bridge(Some(&updated), "D:/new/refillbar.exe --claude-statusline").is_ok());
     }
 
     #[test]
@@ -724,7 +724,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("quotadeck-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("refillbar-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -823,13 +823,13 @@ mod tests {
     #[test]
     fn recognises_macos_and_linux_commands() {
         assert!(command_is_ours(
-            "/Applications/QuotaDeck.app/Contents/MacOS/quotadeck --claude-statusline"
+            "/Applications/RefillBar.app/Contents/MacOS/refillbar --claude-statusline"
         ));
         assert!(command_is_ours(
-            "'/home/me/My Apps/QuotaDeck_0.1.0_amd64.AppImage' --claude-statusline"
+            "'/home/me/My Apps/RefillBar_0.1.0_amd64.AppImage' --claude-statusline"
         ));
         assert!(!command_is_ours(
-            "'/x/quotadeck' && rm -rf ~ '/y/quotadeck' --claude-statusline"
+            "'/x/refillbar' && rm -rf ~ '/y/refillbar' --claude-statusline"
         ));
         assert!(!command_is_ours("'/x/other.AppImage' --claude-statusline"));
         assert!(!command_is_ours("'' --claude-statusline"));
@@ -839,9 +839,9 @@ mod tests {
     #[cfg(not(windows))]
     #[test]
     fn unix_paths_with_spaces_are_single_quoted() {
-        let command = bridge_command(Path::new("/home/me/My Apps/quotadeck")).unwrap();
-        assert_eq!(command, "'/home/me/My Apps/quotadeck' --claude-statusline");
+        let command = bridge_command(Path::new("/home/me/My Apps/refillbar")).unwrap();
+        assert_eq!(command, "'/home/me/My Apps/refillbar' --claude-statusline");
         assert!(command_is_ours(&command));
-        assert_eq!(bridge_command(Path::new("/x/it's/quotadeck")), None);
+        assert_eq!(bridge_command(Path::new("/x/it's/refillbar")), None);
     }
 }

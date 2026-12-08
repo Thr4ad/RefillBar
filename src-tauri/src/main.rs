@@ -2,14 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    // Claude Code runs QuotaDeck as its status line command: answer and exit before any window starts.
-    if std::env::args().any(|argument| argument == quotadeck_lib::BRIDGE_FLAG) {
-        quotadeck_lib::run_bridge();
+    // Claude Code runs RefillBar as its status line command: answer and exit before any window starts.
+    if std::env::args().any(|argument| argument == refillbar_lib::BRIDGE_FLAG) {
+        refillbar_lib::run_bridge();
         return;
     }
-    if std::env::args().any(|argument| argument == quotadeck_lib::DISCONNECT_FLAG) {
-        quotadeck_lib::disconnect_bridge();
+    if std::env::args().any(|argument| argument == refillbar_lib::DISCONNECT_FLAG) {
+        refillbar_lib::disconnect_bridge();
         return;
     }
-    quotadeck_lib::run()
+    refillbar_lib::run()
 }

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "QuotaDeck",
+  "productName": "RefillBar",
   "version": "0.1.0",
-  "identifier": "dev.thread.quotadeck",
+  "identifier": "dev.thread.refillbar",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "QuotaDeck",
+        "title": "RefillBar",
         "width": 300,
         "height": 440,
         "minWidth": 200,

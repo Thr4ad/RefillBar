@@ -10,7 +10,7 @@ pub enum Status {
     Stale,
     /// The tool is not installed or cannot be found.
     NotInstalled,
-    /// Installed, but QuotaDeck is not connected yet (Claude status line bridge).
+    /// Installed, but RefillBar is not connected yet (Claude status line bridge).
     NotConnected,
     /// Connected, but the provider has not reported any quota yet.
     NoData,
