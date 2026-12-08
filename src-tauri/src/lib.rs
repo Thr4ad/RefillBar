@@ -1,4 +1,5 @@
 mod alerts;
+mod dirs;
 mod model;
 mod process;
 mod providers;
@@ -166,7 +167,7 @@ fn set_autostart(app: AppHandle, enabled: bool) -> Result<Snapshot, String> {
 #[tauri::command]
 /// `chain`: keep the user's existing status line and run it behind QuotaDeck.
 fn claude_connect(app: AppHandle, chain: Option<bool>) -> Result<Snapshot, String> {
-    let executable = std::env::current_exe().map_err(|_| "bridgeFailed".to_string())?;
+    let executable = claude::bridge_program().ok_or_else(|| "bridgeFailed".to_string())?;
     let result = if chain.unwrap_or(false) {
         claude::connect_chained(&executable)
     } else {
@@ -386,6 +387,9 @@ pub fn run() {
             Some(vec![MINIMIZED_FLAG]),
         ))
         .setup(move |app| {
+            // A menu bar widget: no Dock icon on macOS, like skipTaskbar on Windows.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let settings_path = app.path().app_config_dir()?.join("settings.json");
             let (sender, receiver) = mpsc::channel();
             let settings = Settings::load(&settings_path);

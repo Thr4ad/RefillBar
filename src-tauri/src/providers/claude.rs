@@ -19,21 +19,20 @@ pub const NAME: &str = "Claude Code";
 pub const BRIDGE_FLAG: &str = "--claude-statusline";
 
 pub fn data_file() -> Option<PathBuf> {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .or_else(|| home_dir().map(|home| home.join(".local").join("share")))?;
-    Some(base.join("QuotaDeck").join("claude-rate-limits.json"))
+    Some(
+        crate::dirs::data_dir()?
+            .join("QuotaDeck")
+            .join("claude-rate-limits.json"),
+    )
 }
 
 /// Where QuotaDeck keeps the user's own status line while it is chained behind QuotaDeck.
 /// Outside the install folder, so an update or reinstall never loses it. Same folder as the app's
 /// settings (Tauri's config dir for the `dev.thread.quotadeck` identifier).
 pub fn chain_file() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .or_else(|| home_dir().map(|home| home.join(".config")))?;
     Some(
-        base.join("dev.thread.quotadeck")
+        crate::dirs::config_dir()?
+            .join("dev.thread.quotadeck")
             .join("claude-chained-statusline.json"),
     )
 }
@@ -68,6 +67,8 @@ pub fn run_bridge() {
     {
         return;
     }
+    // Some Windows shells put a byte order mark before piped text.
+    let input = input.strip_prefix('\u{feff}').unwrap_or(&input).to_owned();
     let now = crate::time::now_unix();
     if let (Some(record), Some(path)) = (capture(&input, now), data_file()) {
         save_record(&path, &record, now);
@@ -323,6 +324,15 @@ pub fn bridge_command(executable: &Path) -> Option<String> {
     Some(format!("{path} {BRIDGE_FLAG}"))
 }
 
+/// The program Claude Code should start. An AppImage runs from a temporary mount that is gone
+/// once it exits, so the AppImage file itself is used.
+pub fn bridge_program() -> Option<PathBuf> {
+    std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+        .or_else(|| std::env::current_exe().ok())
+}
+
 fn plain(text: &str) -> bool {
     !text.is_empty()
         && text
@@ -334,6 +344,11 @@ fn shell_safe(executable: &Path) -> Option<String> {
     let direct = executable.to_string_lossy().replace('\\', "/");
     if plain(&direct) {
         return Some(direct);
+    }
+    if !cfg!(windows) {
+        // macOS and Linux run the status line through sh, where single quotes keep any path as is.
+        let path = executable.to_str()?;
+        return (!path.contains(['\'', '\n'])).then(|| format!("'{path}'"));
     }
     let short = short_path(executable)?.replace('\\', "/");
     plain(&short).then_some(short)
@@ -370,10 +385,20 @@ pub fn command_is_ours(command: &str) -> bool {
     let Some(program) = command.trim().strip_suffix(BRIDGE_FLAG).map(str::trim_end) else {
         return false;
     };
-    if program.is_empty() || program.contains(char::is_whitespace) && !program.starts_with('"') {
+    let quoted = program.len() >= 3
+        && ((program.starts_with('"') && program.ends_with('"'))
+            || (program.starts_with('\'') && program.ends_with('\'')));
+    if program.is_empty() || program.contains(char::is_whitespace) && !quoted {
         return false;
     }
-    let program = program.trim_matches('"');
+    let program = if quoted {
+        &program[1..program.len() - 1]
+    } else {
+        program
+    };
+    if program.is_empty() || program.contains(['"', '\'']) {
+        return false;
+    }
     let name = program
         .rsplit(['/', '\\'])
         .next()
@@ -383,6 +408,8 @@ pub fn command_is_ours(command: &str) -> bool {
     name == "quotadeck.exe"
         || name == "quotadeck"
         || (name.starts_with("quotad~") && name.ends_with(".exe"))
+        // Linux AppImage, e.g. QuotaDeck_0.1.0_amd64.AppImage
+        || (name.starts_with("quotadeck") && name.ends_with(".appimage"))
 }
 
 fn status_line_is_ours(status_line: &Value) -> bool {
@@ -791,5 +818,30 @@ mod tests {
         let output = run_chained("read line; echo \"got: $line\"", "{\"x\":1}\n").unwrap();
         assert_eq!(output.trim(), "got: {\"x\":1}");
         assert_eq!(run_chained("exit 3", "{}"), None);
+    }
+
+    #[test]
+    fn recognises_macos_and_linux_commands() {
+        assert!(command_is_ours(
+            "/Applications/QuotaDeck.app/Contents/MacOS/quotadeck --claude-statusline"
+        ));
+        assert!(command_is_ours(
+            "'/home/me/My Apps/QuotaDeck_0.1.0_amd64.AppImage' --claude-statusline"
+        ));
+        assert!(!command_is_ours(
+            "'/x/quotadeck' && rm -rf ~ '/y/quotadeck' --claude-statusline"
+        ));
+        assert!(!command_is_ours("'/x/other.AppImage' --claude-statusline"));
+        assert!(!command_is_ours("'' --claude-statusline"));
+        assert!(!command_is_ours("' --claude-statusline"));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn unix_paths_with_spaces_are_single_quoted() {
+        let command = bridge_command(Path::new("/home/me/My Apps/quotadeck")).unwrap();
+        assert_eq!(command, "'/home/me/My Apps/quotadeck' --claude-statusline");
+        assert!(command_is_ours(&command));
+        assert_eq!(bridge_command(Path::new("/x/it's/quotadeck")), None);
     }
 }
