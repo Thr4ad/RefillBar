@@ -1,5 +1,7 @@
 # QuotaDeck
 
+<p align="center"><img src="docs/demo.gif" alt="QuotaDeck widget: detailed view, compact view, one-line view and see-through mode" width="440"></p>
+
 QuotaDeck is a Windows-first (Windows 10/11 x64) desktop application that displays remaining usage quota for Codex, Claude Code, and Antigravity. It is built with Tauri v2, Rust, React, TypeScript, and Tailwind CSS.
 
 ## Provider Support
@@ -49,9 +51,10 @@ Note: Windows SmartScreen may display a warning because release binaries are uns
 Claude Code exposes subscription plan rate limits only to its configured status line command (supported on Pro, Max, and Ultra plans after the first assistant response in a session; API-key usage has no plan limits).
 
 - Click **Connect** in QuotaDeck to register QuotaDeck as Claude Code's status line command in `~/.claude/settings.json`.
+- Already have a status line? Click **Connect alongside**: QuotaDeck reads the limits and then runs your status line with the same input, so Claude Code shows exactly what it showed before. Your original entry is kept and restored on **Disconnect** and when QuotaDeck is uninstalled.
 - Only the `statusLine` entry is added; every other setting and its order is kept. No copy of the settings file is made, because it may contain secrets. If Claude Code changes the file at the same moment, nothing is written.
 - The command is the installed `quotadeck.exe` path followed by `--claude-statusline`. It keeps only `rate_limits` from the status line input (no session id, paths or model) and prints a one-line summary.
-- If another tool has already configured a status line in `~/.claude/settings.json`, QuotaDeck refuses to overwrite it.
+- A status line set by another tool is never overwritten; it can only be chained as described above.
 - Quota values update only while Claude Code is actively used.
 - Click **Disconnect** to remove QuotaDeck's entry; settings not created by QuotaDeck are left unchanged.
 
