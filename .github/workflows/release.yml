@@ -6,6 +6,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -48,3 +50,23 @@ jobs:
           releaseName: RefillBar ${{ github.ref_name }}
           releaseDraft: true
           args: ${{ matrix.args }}
+
+  # Checksums and a GitHub build attestation for every file of the release, so anyone can check
+  # that a download is the one this workflow built: gh attestation verify <file> --repo Thr4ad/RefillBar
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download release files
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist
+      - name: Write SHA256SUMS.txt
+        working-directory: dist
+        run: sha256sum -- * > ../SHA256SUMS.txt && cat ../SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
+      - name: Upload SHA256SUMS.txt
+        run: gh release upload "$TAG" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber

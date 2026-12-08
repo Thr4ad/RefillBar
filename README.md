@@ -11,7 +11,7 @@ Hitting a 5-hour or weekly limit in the middle of a task breaks your flow, and c
 
 <p align="center"><img src="docs/demo.gif" alt="RefillBar at 30% opacity over a code editor: the quota stays in view while the code behind it stays readable" width="640"></p>
 
-<p align="center"><b><a href="https://github.com/Thr4ad/RefillBar/releases/latest">Download the latest release</a></b> for Windows, macOS or Linux<br><sub>Needs the CLI of each tool you want to track (<code>codex</code>, <code>agy</code> or <code>claude</code>), already signed in.</sub></p>
+<p align="center"><b><a href="https://github.com/Thr4ad/RefillBar/releases/latest">Download the latest release</a></b> for Windows, macOS or Linux<br><sub>For subscription plan limits (for example ChatGPT Plus/Pro for Codex, Claude Pro/Max). Needs the CLI of each tool you want to track (<code>codex</code>, <code>agy</code> or <code>claude</code>), already signed in. Pay-as-you-go API usage has no such limits to show.</sub></p>
 
 - **Stays out of the way:** set the background to 30–100% opacity and shrink it to one line per tool; the code behind it stays readable.
 - **Warns you early:** a tray / menu bar meter, plus notifications when a quota drops below your threshold and when it refills.
@@ -38,6 +38,12 @@ Builds are not code-signed yet, so the first launch shows a warning:
 
 - **Windows:** SmartScreen says "Windows protected your PC". Choose **More info** > **Run anyway**.
 - **macOS:** right-click RefillBar in Applications and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/RefillBar.app`.
+
+To check that a download is exactly what this repository's public workflow built, compare it with `SHA256SUMS.txt` on the release page, or (from v0.1.1) verify GitHub's build attestation:
+
+```sh
+gh attestation verify RefillBar_0.1.1_x64-setup.exe --repo Thr4ad/RefillBar
+```
 
 <details>
 <summary>Uninstall</summary>
@@ -82,10 +88,13 @@ Claude Code shares plan limits only with its status line command, so RefillBar c
 ## FAQ
 
 **Why does Windows or macOS warn me?**
-The builds aren't code-signed yet. They are built only by the public [release workflow](.github/workflows/release.yml) from tagged commits, and free signing through SignPath Foundation has been requested.
+The builds aren't code-signed yet. They are built only by the public [release workflow](.github/workflows/release.yml) from tagged commits, you can verify them as shown in [Install](#install), and free signing through SignPath Foundation has been requested.
 
 **Does it read my tokens or API keys?**
 No. RefillBar never opens credential files. It runs the tools' own CLIs, which handle sign-in themselves, and stores only percentages, reset times and your preferences.
+
+**What does it store, and does it send anything?**
+RefillBar has no backend, sends no telemetry and makes no network requests itself; only the CLIs it runs talk to their own services. It keeps `settings.json` in its config folder and Claude Code's latest limits in `claude-rate-limits.json` (`%LOCALAPPDATA%\RefillBar`, `~/Library/Application Support/RefillBar` or `~/.local/share/RefillBar`).
 
 **Does it use up my quota?**
 No. It only asks for the limit numbers; it never sends prompts.
@@ -95,13 +104,6 @@ Claude Code reports limits after the first response in a session. Send one messa
 
 **Does it work with API keys?**
 Pay-as-you-go API usage has no 5-hour or weekly plan limits, so there is nothing to show.
-
-## Privacy
-
-RefillBar has no backend, sends no telemetry and makes no network requests itself; only the CLIs it runs talk to their own services. It stores:
-
-- `settings.json` in its config folder (`%APPDATA%\dev.thread.refillbar`, `~/Library/Application Support/dev.thread.refillbar` or `~/.config/dev.thread.refillbar`)
-- `claude-rate-limits.json` with Claude Code's latest limits (`%LOCALAPPDATA%\RefillBar`, `~/Library/Application Support/RefillBar` or `~/.local/share/RefillBar`)
 
 ## Contributing
 
@@ -130,7 +132,8 @@ cargo test --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture   # aga
 
 </details>
 
-## Code signing policy
+<details>
+<summary><b>Code signing policy</b></summary>
 
 Release binaries are built only by the [Release workflow](.github/workflows/release.yml) on GitHub-hosted runners, from tagged commits of this repository. Every release is approved manually before it is published or signed. Windows signing through SignPath Foundation has been requested; current releases are not yet signed.
 
@@ -142,6 +145,8 @@ Team roles:
 Privacy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. RefillBar itself makes no network requests; it only starts the command-line tools you have installed (`codex`, `agy`, `claude`), which talk to their own services under their own privacy policies: [OpenAI](https://openai.com/policies/privacy-policy/), [Google](https://policies.google.com/privacy), [Anthropic](https://www.anthropic.com/legal/privacy).
 
 System changes: RefillBar changes nothing outside its own folders unless you ask it to. **Connect** on the Claude Code card changes the `statusLine` entry in `~/.claude/settings.json` and **Disconnect** restores it; **Start at login** adds a login item and removing the tick removes it.
+
+</details>
 
 ## License
 
