@@ -1,8 +1,18 @@
 # RefillBar
 
+**See how much Codex, Claude Code and Antigravity quota you have left, without opening a usage page.**
+
+Hitting a 5-hour or weekly limit in the middle of a task breaks your flow, and checking each tool's usage page isn't much better. RefillBar keeps the remaining %, reset countdowns and a pace-based run-out estimate in a small see-through widget in the corner of your screen.
+
 <p align="center"><img src="docs/demo.gif" alt="RefillBar at 30% opacity over a code editor: the quota stays in view while the code behind it stays readable" width="640"></p>
 
-RefillBar is a small desktop widget for Windows, macOS and Linux that displays remaining usage quota for Codex, Claude Code, and Antigravity. It is built with Tauri v2, Rust, React, TypeScript, and Tailwind CSS.
+- **Stays out of the way:** set the background to 30–100% opacity and shrink it to one line per tool; the code behind it stays readable.
+- **Warns you early:** a tray / menu bar meter, plus notifications when a quota drops below your threshold and when it refills.
+- **Keeps your setup:** one-click Claude Code connect, or **Connect alongside** to keep your own status line exactly as it is.
+- **Private by design:** RefillBar makes no network requests itself, sends no telemetry and never reads tokens or credentials.
+- **Small and free:** Windows (1.7 MB installer), macOS and Linux. MIT licensed.
+
+**[Download v0.1.0](https://github.com/Thr4ad/RefillBar/releases/latest)** for Windows, macOS or Linux. Builds are not code-signed yet; see [Install](#install) for the first-launch warning.
 
 ## Provider Support
 
