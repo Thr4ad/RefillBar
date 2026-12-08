@@ -1,0 +1,50 @@
+import type { Language } from "./i18n";
+import type { ProviderReport, QuotaGroup } from "./types";
+
+/** "2 d 4 h", "3 h 12 min", "45 min", "40 s". Never negative. */
+export function duration(seconds: number, language: Language): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const days = Math.floor(total / 86_400);
+  const hours = Math.floor((total % 86_400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const units = language === "tr" ? { d: "g", h: "sa", m: "dk", s: "sn" } : { d: "d", h: "h", m: "min", s: "s" };
+  if (days > 0) return `${days} ${units.d} ${hours} ${units.h}`;
+  if (hours > 0) return `${hours} ${units.h} ${minutes} ${units.m}`;
+  if (minutes > 0) return `${minutes} ${units.m}`;
+  return `${total % 60} ${units.s}`;
+}
+
+/** Clock time for today, date and time otherwise. */
+export function clock(unix: number, now: number, language: Language): string {
+  const date = new Date(unix * 1000);
+  const locale = language === "tr" ? "tr-TR" : "en-GB";
+  const sameDay = new Date(now * 1000).toDateString() === date.toDateString();
+  return sameDay
+    ? date.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+export function percent(value: number): string {
+  // Floor, so "1%" is never shown when less than 1% is left.
+  return `${Math.floor(Math.max(0, Math.min(100, value)))}%`;
+}
+
+export type Level = "good" | "warn" | "low";
+
+export function level(remaining: number, threshold: number): Level {
+  if (remaining < threshold) return "low";
+  if (remaining < Math.max(threshold * 3, 30)) return "warn";
+  return "good";
+}
+
+/** A group label is shown only when it adds information beyond the provider name. */
+export function showGroupLabel(report: ProviderReport, group: QuotaGroup): boolean {
+  if (report.groups.length > 1) return true;
+  const label = group.label.toLowerCase();
+  return !report.name.toLowerCase().includes(label) && !label.includes(report.name.toLowerCase());
+}
+
+/** True when the data is older than the refresh that produced it, by more than a minute. */
+export function isOld(report: ProviderReport): boolean {
+  return report.observedAt !== null && report.fetchedAt - report.observedAt > 60;
+}

@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+html, body, #root { height: 100%; }
+body { margin: 0; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }
+:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }

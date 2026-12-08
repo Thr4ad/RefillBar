@@ -1,0 +1,1 @@
+{"session_id":"abc","cwd":"C:\\Users\\example\\work","transcript_path":"C:\\Users\\example\\t.jsonl","model":{"id":"claude-opus-5-5","display_name":"Opus"},"workspace":{"current_dir":"C:\\Users\\example\\work"},"rate_limits":{"five_hour":{"used_percentage":23.5,"resets_at":1796753273},"seven_day":{"used_percentage":41.2,"resets_at":1797185769}}}

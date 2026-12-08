@@ -1,0 +1,372 @@
+mod alerts;
+mod model;
+mod process;
+mod providers;
+mod settings;
+mod time;
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::Duration;
+
+use serde::Serialize;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_notification::NotificationExt;
+
+use alerts::{Alert, AlertKind};
+use model::{ProviderReport, WindowKind};
+use providers::claude::{self, BridgeError, BridgeState};
+use settings::Settings;
+
+pub use providers::claude::{BRIDGE_FLAG, run_bridge};
+
+const MINIMIZED_FLAG: &str = "--minimized";
+
+enum Signal {
+    Refresh,
+}
+
+struct AppState {
+    settings: Mutex<Settings>,
+    settings_path: PathBuf,
+    reports: Mutex<Vec<ProviderReport>>,
+    refreshing: Mutex<bool>,
+    /// The language the interface resolved, used for notifications.
+    language: Mutex<String>,
+    wake: Mutex<Sender<Signal>>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Snapshot {
+    reports: Vec<ProviderReport>,
+    settings: Settings,
+    refreshing: bool,
+    autostart: bool,
+    bridge: BridgeState,
+}
+
+fn snapshot(app: &AppHandle) -> Snapshot {
+    let state = app.state::<AppState>();
+    let reports = state
+        .reports
+        .lock()
+        .map(|reports| reports.clone())
+        .unwrap_or_default();
+    let settings = state
+        .settings
+        .lock()
+        .map(|settings| settings.clone())
+        .unwrap_or_default();
+    let refreshing = state.refreshing.lock().map(|flag| *flag).unwrap_or(false);
+    Snapshot {
+        reports,
+        settings,
+        refreshing,
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        bridge: claude::bridge_state(),
+    }
+}
+
+fn publish(app: &AppHandle) {
+    let _ = app.emit("snapshot", snapshot(app));
+}
+
+fn wake(app: &AppHandle) {
+    if let Ok(sender) = app.state::<AppState>().wake.lock() {
+        let _ = sender.send(Signal::Refresh);
+    }
+}
+
+#[tauri::command]
+fn get_snapshot(app: AppHandle) -> Snapshot {
+    snapshot(&app)
+}
+
+#[tauri::command]
+fn refresh_now(app: AppHandle) {
+    wake(&app);
+}
+
+#[tauri::command]
+fn save_settings(app: AppHandle, settings: Settings) -> Result<Snapshot, String> {
+    let settings = settings.sanitized();
+    let state = app.state::<AppState>();
+    settings
+        .save(&state.settings_path)
+        .map_err(|_| "settingsNotSaved".to_string())?;
+    if let Ok(mut current) = state.settings.lock() {
+        *current = settings;
+    }
+    wake(&app); // the loop picks up the new interval
+    Ok(snapshot(&app))
+}
+
+#[tauri::command]
+fn set_language(app: AppHandle, language: String) {
+    if let Ok(mut current) = app.state::<AppState>().language.lock() {
+        *current = if language == "tr" {
+            "tr".into()
+        } else {
+            "en".into()
+        };
+    }
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<Snapshot, String> {
+    let launcher = app.autolaunch();
+    let result = if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    };
+    result.map_err(|_| "autostartFailed".to_string())?;
+    Ok(snapshot(&app))
+}
+
+#[tauri::command]
+fn claude_connect(app: AppHandle) -> Result<Snapshot, String> {
+    let executable = std::env::current_exe().map_err(|_| "bridgeFailed".to_string())?;
+    claude::connect(&executable).map_err(|error| match error {
+        BridgeError::Occupied => "bridgeOccupied".to_string(),
+        BridgeError::InvalidSettings => "bridgeInvalidSettings".to_string(),
+        BridgeError::Io => "bridgeFailed".to_string(),
+    })?;
+    wake(&app);
+    Ok(snapshot(&app))
+}
+
+#[tauri::command]
+fn claude_disconnect(app: AppHandle) -> Result<Snapshot, String> {
+    claude::disconnect().map_err(|_| "bridgeFailed".to_string())?;
+    wake(&app);
+    Ok(snapshot(&app))
+}
+
+fn refresh_loop(app: AppHandle, signals: Receiver<Signal>) {
+    loop {
+        let state = app.state::<AppState>();
+        if let Ok(mut flag) = state.refreshing.lock() {
+            *flag = true;
+        }
+        publish(&app);
+        let next = providers::fetch_all(time::now_unix());
+        let settings = state
+            .settings
+            .lock()
+            .map(|settings| settings.clone())
+            .unwrap_or_default();
+        let previous = state
+            .reports
+            .lock()
+            .map(|mut reports| std::mem::replace(&mut *reports, next.clone()))
+            .unwrap_or_default();
+        if let Ok(mut flag) = state.refreshing.lock() {
+            *flag = false;
+        }
+        if settings.notifications {
+            notify(
+                &app,
+                &alerts::alerts(&previous, &next, settings.low_threshold),
+            );
+        }
+        update_tray(&app, &next);
+        publish(&app);
+
+        let wait = match settings.refresh_minutes {
+            0 => Duration::from_secs(u64::MAX / 4),
+            minutes => Duration::from_secs(u64::from(minutes) * 60),
+        };
+        match signals.recv_timeout(wait) {
+            Ok(Signal::Refresh) | Err(RecvTimeoutError::Timeout) => {
+                // Collapse bursts of clicks into one refresh.
+                while signals.try_recv().is_ok() {}
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+fn window_name(kind: WindowKind, turkish: bool) -> &'static str {
+    match (kind, turkish) {
+        (WindowKind::FiveHour, true) => "5 saatlik",
+        (WindowKind::FiveHour, false) => "5-hour",
+        (WindowKind::Weekly, true) => "haftalık",
+        (WindowKind::Weekly, false) => "weekly",
+        (WindowKind::Other, true) => "",
+        (WindowKind::Other, false) => "",
+    }
+}
+
+fn notify(app: &AppHandle, found: &[Alert]) {
+    let turkish = app
+        .state::<AppState>()
+        .language
+        .lock()
+        .map(|language| language.as_str() == "tr")
+        .unwrap_or(false);
+    for alert in found {
+        let scope = if alert.group == alert.provider {
+            alert.provider.clone()
+        } else {
+            format!("{} · {}", alert.provider, alert.group)
+        };
+        let window = window_name(alert.window, turkish);
+        let (title, body) = match (&alert.kind, turkish) {
+            (AlertKind::Low { remaining }, true) => (
+                format!("{scope}: kota azaldı"),
+                format!("{window} kotanın %{remaining:.0}'i kaldı."),
+            ),
+            (AlertKind::Low { remaining }, false) => (
+                format!("{scope}: quota running low"),
+                format!("{remaining:.0}% of the {window} quota is left."),
+            ),
+            (AlertKind::Refilled { remaining }, true) => (
+                format!("{scope}: kota yenilendi"),
+                format!("{window} kota yenilendi, %{remaining:.0} kullanılabilir."),
+            ),
+            (AlertKind::Refilled { remaining }, false) => (
+                format!("{scope}: quota refilled"),
+                format!("The {window} quota refilled; {remaining:.0}% is available."),
+            ),
+        };
+        let _ = app
+            .notification()
+            .builder()
+            .title(title.replace("  ", " "))
+            .body(body.replace("  ", " ").trim())
+            .show();
+    }
+}
+
+fn update_tray(app: &AppHandle, reports: &[ProviderReport]) {
+    let parts: Vec<String> = reports
+        .iter()
+        .filter_map(|report| {
+            let lowest = report
+                .groups
+                .iter()
+                .flat_map(|group| group.windows.iter())
+                .filter(|window| !window.reset_passed)
+                .map(|window| window.remaining_percent)
+                .fold(None, |lowest: Option<f64>, value| {
+                    Some(lowest.map_or(value, |lowest| lowest.min(value)))
+                })?;
+            Some(format!("{} {lowest:.0}%", report.name))
+        })
+        .collect();
+    let tooltip = if parts.is_empty() {
+        "QuotaDeck".to_string()
+    } else {
+        format!("QuotaDeck\n{}", parts.join("\n"))
+    };
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_tooltip(Some(tooltip));
+    }
+}
+
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+fn toggle_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            show_main(app);
+        }
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let start_hidden = std::env::args().any(|argument| argument == MINIMIZED_FLAG);
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(
+            |app, _arguments, _cwd| show_main(app),
+        ))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![MINIMIZED_FLAG]),
+        ))
+        .setup(move |app| {
+            let settings_path = app.path().app_config_dir()?.join("settings.json");
+            let (sender, receiver) = mpsc::channel();
+            app.manage(AppState {
+                settings: Mutex::new(Settings::load(&settings_path)),
+                settings_path,
+                reports: Mutex::new(Vec::new()),
+                refreshing: Mutex::new(false),
+                language: Mutex::new("en".into()),
+                wake: Mutex::new(sender),
+            });
+
+            let show = MenuItem::with_id(app, "show", "Show QuotaDeck", true, None::<&str>)?;
+            let refresh = MenuItem::with_id(app, "refresh", "Refresh", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let menu = Menu::with_items(
+                app,
+                &[&show, &refresh, &PredefinedMenuItem::separator(app)?, &quit],
+            )?;
+            let mut tray = TrayIconBuilder::with_id("main")
+                .tooltip("QuotaDeck")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "show" => show_main(app),
+                    "refresh" => wake(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        toggle_main(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+
+            if !start_hidden {
+                show_main(app.handle());
+            }
+            let handle = app.handle().clone();
+            std::thread::spawn(move || refresh_loop(handle, receiver));
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the window keeps QuotaDeck in the tray; Quit is in the tray menu.
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let _ = window.hide();
+                api.prevent_close();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_snapshot,
+            refresh_now,
+            save_settings,
+            set_language,
+            set_autostart,
+            claude_connect,
+            claude_disconnect
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running QuotaDeck");
+}
