@@ -1,6 +1,6 @@
 # RefillBar
 
-<p align="center"><img src="docs/demo.gif" alt="RefillBar widget: detailed view, compact view, one-line view and see-through mode" width="440"></p>
+<p align="center"><img src="docs/demo.gif" alt="RefillBar at 30% opacity over a code editor: the quota stays in view while the code behind it stays readable" width="640"></p>
 
 RefillBar is a small desktop widget for Windows, macOS and Linux that displays remaining usage quota for Codex, Claude Code, and Antigravity. It is built with Tauri v2, Rust, React, TypeScript, and Tailwind CSS.
 
