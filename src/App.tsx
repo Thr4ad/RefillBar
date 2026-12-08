@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
-import { CompactCard } from "./CompactCard";
+import { CompactCard, MiniRow } from "./CompactCard";
 import { errorKey, resolveLanguage, translate } from "./i18n";
 import type { MessageKey } from "./i18n";
 import { ProviderCard } from "./ProviderCard";
@@ -12,6 +12,8 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 /** Below this size the widget switches to the dense layout. */
 const isCompact = () => window.innerWidth < 300 || window.innerHeight < 400;
+/** Below this height only one line per provider fits. */
+const isMini = () => window.innerHeight < 180;
 
 export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -20,6 +22,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [compact, setCompact] = useState(isCompact);
+  const [mini, setMini] = useState(isMini);
 
   const language = resolveLanguage(snapshot?.settings.language ?? "auto", navigator.language);
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -28,7 +31,10 @@ export default function App() {
     let stop: (() => void) | undefined;
     listen<Snapshot>("snapshot", event => setSnapshot(event.payload)).then(unlisten => (stop = unlisten));
     invoke<Snapshot>("get_snapshot").then(setSnapshot);
-    const resize = () => setCompact(isCompact());
+    const resize = () => {
+      setCompact(isCompact());
+      setMini(isMini());
+    };
     window.addEventListener("resize", resize);
     return () => {
       stop?.();
@@ -118,6 +124,10 @@ export default function App() {
             onAutostart={enabled => run("set_autostart", { enabled })}
             onBridge={connect => run(connect ? "claude_connect" : "claude_disconnect")}
           />
+        ) : mini ? (
+          snapshot.reports.map(report => (
+            <MiniRow key={report.id} report={report} language={language} now={now} threshold={snapshot.settings.lowThreshold} />
+          ))
         ) : (
           snapshot.reports.map(report => (
             <Card

@@ -1,4 +1,4 @@
-import { clock, duration, isOld, level, percent, showGroupLabel, sortWindows } from "./format";
+import { clock, duration, isOld, level, percent, runsOutIn, showGroupLabel, sortWindows } from "./format";
 import type { Language, MessageKey } from "./i18n";
 import { translate } from "./i18n";
 import type { BridgeState, ProviderReport, QuotaWindow, Status } from "./types";
@@ -111,6 +111,7 @@ function WindowRow({ window, language, now, threshold }: { window: QuotaWindow; 
   // A passed reset means the shown value is outdated: hide the number rather than imply it is current.
   const passed = window.resetPassed || (window.resetsAt !== null && window.resetsAt <= now);
   const tone = barTone[level(window.remainingPercent, threshold)];
+  const runOut = passed ? null : runsOutIn(window, now);
   const reset = passed
     ? t("resetPassed")
     : window.resetsAt === null
@@ -137,6 +138,7 @@ function WindowRow({ window, language, now, threshold }: { window: QuotaWindow; 
         {!passed && <div className={`h-full ${tone}`} style={{ width: `${Math.max(0, Math.min(100, window.remainingPercent))}%` }} />}
       </div>
       <div className="mt-0.5 text-[11px] tabular-nums text-neutral-500">{reset}</div>
+      {runOut !== null && <div className="text-[11px] tabular-nums text-amber-300">{t("runsOut", { time: duration(runOut, language) })}</div>}
     </div>
   );
 }

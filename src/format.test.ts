@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duration, isOld, level, percent, showGroupLabel, sortWindows } from "./format";
+import { duration, isOld, level, percent, runsOutIn, showGroupLabel, sortWindows } from "./format";
 import { errorKey, messages, resolveLanguage, translate } from "./i18n";
 import type { ProviderReport } from "./types";
 
@@ -51,6 +51,35 @@ describe("formatting", () => {
     expect(isOld(report("Codex", [], 100, 130))).toBe(false);
     expect(isOld(report("Codex", [], 100, 4000))).toBe(true);
     expect(isOld(report("Codex", [], null, 4000))).toBe(false);
+  });
+});
+
+describe("pace forecast", () => {
+  const hour = 3600;
+  const window = (remainingPercent: number, resetsIn: number) => ({
+    kind: "fiveHour" as const,
+    windowMinutes: 300,
+    remainingPercent,
+    resetsAt: 10 * hour + resetsIn,
+    resetPassed: false,
+  });
+  const now = 10 * hour;
+
+  it("projects the run-out time from the average pace", () => {
+    // 2 h into a 5 h window with 60% used: 30% per hour, 40% left lasts 80 min < 3 h to reset.
+    expect(runsOutIn(window(40, 3 * hour), now)).toBe(80 * 60);
+  });
+
+  it("stays silent when the quota lasts until the reset", () => {
+    expect(runsOutIn(window(80, 3 * hour), now)).toBeNull();
+  });
+
+  it("needs enough history and a usable window", () => {
+    expect(runsOutIn(window(50, 5 * hour - 10 * 60), now)).toBeNull(); // only 10 min in
+    expect(runsOutIn({ ...window(10, hour), windowMinutes: null }, now)).toBeNull();
+    expect(runsOutIn({ ...window(10, hour), resetsAt: null }, now)).toBeNull();
+    expect(runsOutIn({ ...window(10, hour), resetPassed: true }, now)).toBeNull();
+    expect(runsOutIn(window(0, hour), now)).toBe(0);
   });
 });
 

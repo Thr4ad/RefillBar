@@ -1,4 +1,4 @@
-import { duration, level, percent, showGroupLabel, sortWindows } from "./format";
+import { duration, level, percent, runsOutIn, showGroupLabel, sortWindows } from "./format";
 import type { Language, MessageKey } from "./i18n";
 import { translate } from "./i18n";
 import type { BridgeState, ProviderReport, QuotaWindow, Status } from "./types";
@@ -69,6 +69,7 @@ function Meter({ window, language, now, threshold }: { window: QuotaWindow; lang
   const name = window.kind === "fiveHour" ? t("fiveHourShort") : window.kind === "weekly" ? t("weeklyShort") : t("windowShort");
   const passed = window.resetPassed || (window.resetsAt !== null && window.resetsAt <= now);
   const reset = passed ? t("resetPassed") : window.resetsAt === null ? "" : duration(window.resetsAt - now, language);
+  const runOut = passed ? null : runsOutIn(window, now);
   return (
     <div className="min-w-0" title={reset ? `${name}: ${reset}` : name}>
       <div className="flex items-baseline justify-between gap-1 text-[11px] tabular-nums">
@@ -83,7 +84,49 @@ function Meter({ window, language, now, threshold }: { window: QuotaWindow; lang
           />
         )}
       </div>
-      <div className="truncate text-[10px] tabular-nums text-neutral-500">{reset || " "}</div>
+      {runOut !== null ? (
+        <div className="truncate text-[10px] tabular-nums text-amber-300" title={t("runsOut", { time: duration(runOut, language) })}>
+          {t("runsOutShort", { time: duration(runOut, language) })}
+        </div>
+      ) : (
+        <div className="truncate text-[10px] tabular-nums text-neutral-500">{reset || " "}</div>
+      )}
+    </div>
+  );
+}
+
+const textTone = { good: "text-emerald-400", warn: "text-amber-300", low: "text-red-400" } as const;
+
+/** Tightest live value of one window kind across a provider's groups. */
+function tightest(report: ProviderReport, kind: QuotaWindow["kind"], now: number): number | null {
+  const values = report.groups
+    .flatMap(group => group.windows)
+    .filter(window => window.kind === kind && !window.resetPassed && !(window.resetsAt !== null && window.resetsAt <= now))
+    .map(window => window.remainingPercent);
+  return values.length ? Math.min(...values) : null;
+}
+
+/** One line per provider for the smallest widget: name, then the 5-hour and weekly share left. */
+export function MiniRow({ report, language, now, threshold }: Pick<Props, "report" | "language" | "now" | "threshold">) {
+  const t = (key: MessageKey) => translate(language, key);
+  const cells: [string, number | null][] = [
+    [t("fiveHourShort"), tightest(report, "fiveHour", now)],
+    [t("weeklyShort"), tightest(report, "weekly", now)],
+  ];
+  return (
+    <div className="flex items-center gap-2 px-1 text-[11px] tabular-nums" title={`${report.name}: ${t(statusKey[report.status])}`}>
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot[report.status]}`} />
+      <span className="min-w-[4.5rem] flex-1 truncate text-neutral-200">{report.name}</span>
+      {report.groups.length === 0 ? (
+        <span className="text-neutral-500">{t(statusKey[report.status])}</span>
+      ) : (
+        cells.map(([name, value]) => (
+          <span key={name} className="shrink-0 text-right">
+            <span className="text-neutral-500">{name} </span>
+            <span className={value === null ? "text-neutral-500" : textTone[level(value, threshold)]}>{value === null ? "—" : percent(value, language)}</span>
+          </span>
+        ))
+      )}
     </div>
   );
 }

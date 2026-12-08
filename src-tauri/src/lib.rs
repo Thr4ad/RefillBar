@@ -4,6 +4,7 @@ mod process;
 mod providers;
 mod settings;
 mod time;
+mod tray_icon;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -203,7 +204,7 @@ fn refresh_loop(app: AppHandle, signals: Receiver<Signal>) {
                 &alerts::alerts(&previous, &next, settings.low_threshold),
             );
         }
-        update_tray(&app, &next);
+        update_tray(&app, &next, settings.low_threshold);
         publish(&app);
 
         let wait = match settings.refresh_minutes {
@@ -272,29 +273,63 @@ fn notify(app: &AppHandle, found: &[Alert]) {
     }
 }
 
-fn update_tray(app: &AppHandle, reports: &[ProviderReport]) {
-    let parts: Vec<String> = reports
+fn update_tray(app: &AppHandle, reports: &[ProviderReport], threshold: f64) {
+    let turkish = app
+        .state::<AppState>()
+        .language
+        .lock()
+        .map(|language| language.as_str() == "tr")
+        .unwrap_or(false);
+    let (five, week) = if turkish {
+        ("5 sa", "hafta")
+    } else {
+        ("5h", "week")
+    };
+    let lines: Vec<String> = reports
         .iter()
-        .filter_map(|report| {
-            let lowest = report
-                .groups
-                .iter()
-                .flat_map(|group| group.windows.iter())
-                .filter(|window| !window.reset_passed)
-                .map(|window| window.remaining_percent)
-                .fold(None, |lowest: Option<f64>, value| {
-                    Some(lowest.map_or(value, |lowest| lowest.min(value)))
-                })?;
-            Some(format!("{} {lowest:.0}%", report.name))
+        .filter(|report| !report.groups.is_empty())
+        .map(|report| {
+            let value = |kind| {
+                tray_icon::lowest(std::slice::from_ref(report), kind).map(|value| {
+                    let value = value.floor();
+                    if turkish {
+                        format!("%{value}")
+                    } else {
+                        format!("{value}%")
+                    }
+                })
+            };
+            let parts: Vec<String> = [(WindowKind::FiveHour, five), (WindowKind::Weekly, week)]
+                .into_iter()
+                .filter_map(|(kind, name)| value(kind).map(|value| format!("{name} {value}")))
+                .collect();
+            format!("{}: {}", report.name, parts.join(" · "))
         })
         .collect();
-    let tooltip = if parts.is_empty() {
+    let tooltip = if lines.is_empty() {
         "QuotaDeck".to_string()
     } else {
-        format!("QuotaDeck\n{}", parts.join("\n"))
+        format!(
+            "QuotaDeck
+{}",
+            lines.join(
+                "
+"
+            )
+        )
     };
+    let icon = tray_icon::meter(
+        tray_icon::lowest(reports, WindowKind::FiveHour),
+        tray_icon::lowest(reports, WindowKind::Weekly),
+        threshold,
+    );
     if let Some(tray) = app.tray_by_id("main") {
         let _ = tray.set_tooltip(Some(tooltip));
+        let _ = tray.set_icon(Some(tauri::image::Image::new_owned(
+            icon,
+            tray_icon::SIZE,
+            tray_icon::SIZE,
+        )));
     }
 }
 

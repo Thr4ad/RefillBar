@@ -1,5 +1,5 @@
 import type { Language } from "./i18n";
-import type { ProviderReport, QuotaGroup } from "./types";
+import type { ProviderReport, QuotaGroup, QuotaWindow } from "./types";
 
 /** "2 d 4 h", "3 h 12 min", "45 min", "40 s". Never negative. */
 export function duration(seconds: number, language: Language): string {
@@ -55,4 +55,22 @@ export function showGroupLabel(report: ProviderReport, group: QuotaGroup): boole
 /** True when the data is older than the refresh that produced it, by more than a minute. */
 export function isOld(report: ProviderReport): boolean {
   return report.observedAt !== null && report.fetchedAt - report.observedAt > 60;
+}
+
+/**
+ * Seconds until the window runs out if use continues at the average pace since the window opened,
+ * or null when it would last until the reset. This is a projection, never shown as a measured value.
+ * Needs a known window length, a future reset and enough elapsed time (5% of the window, at least
+ * 15 minutes) for the pace to mean anything.
+ */
+export function runsOutIn(window: QuotaWindow, now: number): number | null {
+  if (window.windowMinutes === null || window.resetsAt === null || window.resetPassed) return null;
+  const length = window.windowMinutes * 60;
+  const untilReset = window.resetsAt - now;
+  const elapsed = length - untilReset;
+  const used = 100 - window.remainingPercent;
+  if (untilReset <= 0 || untilReset > length || elapsed < Math.max(length * 0.05, 15 * 60) || used <= 0) return null;
+  if (window.remainingPercent <= 0) return 0;
+  const seconds = (window.remainingPercent / used) * elapsed;
+  return seconds < untilReset ? Math.floor(seconds) : null;
 }
