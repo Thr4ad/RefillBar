@@ -33,6 +33,8 @@ export interface Settings {
   notifications: boolean;
   lowThreshold: number;
   alwaysOnTop: boolean;
+  opacity: number;
+  solidOnHover: boolean;
 }
 
 export type BridgeState = { state: "connected" | "available" | "occupied" | "unavailable" };

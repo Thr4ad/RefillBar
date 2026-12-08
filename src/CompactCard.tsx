@@ -37,7 +37,7 @@ interface Props {
 export function CompactCard({ report, language, now, threshold, bridge, busy, onConnect }: Props) {
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   return (
-    <section className="rounded-md bg-neutral-900 px-2 py-1.5" aria-label={report.name}>
+    <section className="card rounded-md px-2 py-1.5" aria-label={report.name}>
       <header className="flex items-center gap-1.5 text-xs">
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot[report.status]}`} title={t(statusKey[report.status])} />
         <span className="truncate font-semibold text-neutral-100">{report.name}</span>

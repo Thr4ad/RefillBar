@@ -1,5 +1,6 @@
 import type { Language, MessageKey } from "./i18n";
 import { translate } from "./i18n";
+import { useState } from "react";
 import type { Settings, Snapshot } from "./types";
 
 const INTERVALS = [0, 1, 2, 5, 10, 15, 30, 60];
@@ -11,12 +12,21 @@ interface Props {
   onSave: (settings: Settings) => void;
   onAutostart: (enabled: boolean) => void;
   onBridge: (connect: boolean) => void;
+  /** Live opacity while the slider moves; null when it is released. */
+  onPreviewOpacity: (opacity: number | null) => void;
 }
 
-export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, onBridge }: Props) {
+export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, onBridge, onPreviewOpacity }: Props) {
+  const [opacity, setOpacity] = useState<number | null>(null);
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   const { settings, bridge } = snapshot;
   const update = (patch: Partial<Settings>) => onSave({ ...settings, ...patch });
+  // The slider previews live and saves once, when it is released.
+  const commitOpacity = () => {
+    if (opacity !== null && opacity !== settings.opacity) update({ opacity });
+    setOpacity(null);
+    onPreviewOpacity(null);
+  };
   const bridgeLabel: Record<typeof bridge.state, MessageKey> = {
     connected: "bridgeConnected",
     available: "bridgeAvailable",
@@ -26,7 +36,7 @@ export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, o
   const select = "rounded border border-neutral-700 bg-neutral-800 px-2 py-1 text-xs text-neutral-100";
 
   return (
-    <div className="space-y-1 rounded-lg border border-neutral-800 bg-neutral-900 p-3 text-xs text-neutral-300">
+    <div className="card space-y-1 rounded-lg border border-neutral-800/70 p-3 text-xs text-neutral-300">
       <Row label={t("autoRefresh")}>
         <select className={select} value={settings.refreshMinutes} disabled={busy} onChange={event => update({ refreshMinutes: Number(event.target.value) })}>
           {INTERVALS.map(minutes => (
@@ -57,6 +67,32 @@ export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, o
       </Row>
       <Row label={t("alwaysOnTop")}>
         <Toggle checked={settings.alwaysOnTop} disabled={busy} label={t("alwaysOnTop")} onChange={alwaysOnTop => update({ alwaysOnTop })} />
+      </Row>
+      <Row label={t("opacity")} hint={t("opacityHint")}>
+        <div className="flex items-center gap-2">
+          <input
+            type="range"
+            min={30}
+            max={100}
+            step={5}
+            value={opacity ?? settings.opacity}
+            disabled={busy}
+            aria-label={t("opacity")}
+            className="w-24 accent-sky-500"
+            onChange={event => {
+              const value = Number(event.target.value);
+              setOpacity(value);
+              onPreviewOpacity(value);
+            }}
+            onPointerUp={() => commitOpacity()}
+            onKeyUp={() => commitOpacity()}
+            onBlur={() => commitOpacity()}
+          />
+          <span className="w-9 text-right tabular-nums text-neutral-400">{language === "tr" ? `%${opacity ?? settings.opacity}` : `${opacity ?? settings.opacity}%`}</span>
+        </div>
+      </Row>
+      <Row label={t("solidOnHover")} hint={t("solidOnHoverHint")}>
+        <Toggle checked={settings.solidOnHover} disabled={busy} label={t("solidOnHover")} onChange={solidOnHover => update({ solidOnHover })} />
       </Row>
       <Row label={t("autostart")}>
         <Toggle checked={snapshot.autostart} disabled={busy} label={t("autostart")} onChange={onAutostart} />

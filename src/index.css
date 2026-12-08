@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
-html { color-scheme: dark; }
+html { color-scheme: dark; background: transparent; }
+body { background: transparent; }
+/* Surfaces take their alpha from the opacity setting; text and bars never fade. */
+.widget { --surface: 1; --card: 1; transition: --surface 0.15s; }
+.widget[data-solid-hover="true"]:hover { --surface: 1 !important; --card: 1 !important; }
+.surface { background-color: rgb(10 10 10 / var(--surface)); }
+.card { background-color: rgb(23 23 23 / var(--card)); }
 * { scrollbar-color: #404040 transparent; scrollbar-width: thin; }
 html, body, #root { height: 100%; }
 body { margin: 0; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; user-select: none; }

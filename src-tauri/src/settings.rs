@@ -15,6 +15,10 @@ pub struct Settings {
     pub low_threshold: f64,
     /// Keep the widget above other windows.
     pub always_on_top: bool,
+    /// Background opacity of the widget in percent; text and bars stay fully opaque.
+    pub opacity: u32,
+    /// Show the widget fully opaque while the pointer is over it.
+    pub solid_on_hover: bool,
 }
 
 impl Default for Settings {
@@ -25,6 +29,8 @@ impl Default for Settings {
             notifications: true,
             low_threshold: 10.0,
             always_on_top: true,
+            opacity: 100,
+            solid_on_hover: true,
         }
     }
 }
@@ -41,6 +47,8 @@ impl Settings {
             self.low_threshold = 10.0;
         }
         self.low_threshold = self.low_threshold.clamp(1.0, 50.0);
+        // Below 30% the widget is hard to find on a busy screen.
+        self.opacity = self.opacity.clamp(30, 100);
         self
     }
 
@@ -75,6 +83,8 @@ mod tests {
             notifications: true,
             low_threshold: f64::NAN,
             always_on_top: true,
+            opacity: 5,
+            solid_on_hover: true,
         }
         .sanitized();
         assert_eq!(
@@ -85,6 +95,8 @@ mod tests {
                 notifications: true,
                 low_threshold: 10.0,
                 always_on_top: true,
+                opacity: 30,
+                solid_on_hover: true,
             }
         );
         assert_eq!(

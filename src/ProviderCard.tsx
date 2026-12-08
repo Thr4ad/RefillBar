@@ -44,7 +44,7 @@ export function ProviderCard({ report, language, now, threshold, bridge, busy, o
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   const hint = cardHint(report, bridge.state);
   return (
-    <section className="rounded-lg border border-neutral-800 bg-neutral-900 px-3 py-2.5" aria-label={report.name}>
+    <section className="card rounded-lg border border-neutral-800/70 px-3 py-2.5" aria-label={report.name}>
       <header className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-neutral-100">{report.name}</h2>
         <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${statusTone[report.status]}`}>{t(statusKey[report.status])}</span>

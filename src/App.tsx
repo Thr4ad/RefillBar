@@ -23,6 +23,7 @@ export default function App() {
   const [error, setError] = useState<MessageKey | null>(null);
   const [compact, setCompact] = useState(isCompact);
   const [mini, setMini] = useState(isMini);
+  const [previewOpacity, setPreviewOpacity] = useState<number | null>(null);
 
   const language = resolveLanguage(snapshot?.settings.language ?? "auto", navigator.language);
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -74,12 +75,20 @@ export default function App() {
   const pinned = snapshot?.settings.alwaysOnTop ?? true;
   const save = (settings: Settings) => run("save_settings", { settings });
   const Card = compact ? CompactCard : ProviderCard;
+  const opacity = (previewOpacity ?? snapshot?.settings.opacity ?? 100) / 100;
+  // Cards sit on the surface, so they fade a little less to stay legible.
+  const surfaceStyle = { "--surface": opacity, "--card": Math.min(1, opacity + 0.15) } as React.CSSProperties;
 
   return (
-    <main className="flex h-full flex-col overflow-hidden border border-neutral-800 bg-neutral-950 text-neutral-100">
+    <main
+      className="widget surface flex h-full flex-col overflow-hidden rounded-lg border border-neutral-700/60 text-neutral-100"
+      style={surfaceStyle}
+      // While settings are open the pointer is over the widget; keep the chosen opacity visible.
+      data-solid-hover={String(Boolean(snapshot?.settings.solidOnHover) && !showSettings)}
+    >
       {/* The whole bar drags the widget; only elements carrying the attribute start a drag. */}
-      <header data-tauri-drag-region className="flex h-8 shrink-0 cursor-move items-center gap-0.5 border-b border-neutral-800 pl-2.5 pr-1">
-        <h1 data-tauri-drag-region className="mr-auto truncate text-xs font-semibold tracking-tight text-neutral-300">
+      <header data-tauri-drag-region className="flex h-6 shrink-0 cursor-move items-center gap-px border-b border-neutral-800/70 pl-2 pr-0.5">
+        <h1 data-tauri-drag-region className="mr-auto truncate text-[11px] font-semibold tracking-tight text-neutral-400">
           QuotaDeck
         </h1>
         {!showSettings && (
@@ -123,6 +132,7 @@ export default function App() {
             onSave={save}
             onAutostart={enabled => run("set_autostart", { enabled })}
             onBridge={connect => run(connect ? "claude_connect" : "claude_disconnect")}
+            onPreviewOpacity={setPreviewOpacity}
           />
         ) : mini ? (
           snapshot.reports.map(report => (
@@ -170,9 +180,9 @@ function IconButton({
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={`grid h-6 w-6 shrink-0 cursor-default place-items-center rounded hover:bg-neutral-800 disabled:opacity-40 ${active ? "text-sky-400" : "text-neutral-400"}`}
+      className={`grid h-5 w-5 shrink-0 cursor-default place-items-center rounded hover:bg-neutral-800 disabled:opacity-40 ${active ? "text-sky-400" : "text-neutral-400"}`}
     >
-      <svg viewBox="0 0 16 16" className={`h-3.5 w-3.5 ${spin ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 16 16" className={`h-3 w-3 ${spin ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {children}
       </svg>
     </button>
