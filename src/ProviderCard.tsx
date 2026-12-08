@@ -74,16 +74,16 @@ export function ProviderCard({ report, language, now, threshold, bridge, busy, o
       )}
       {report.detail && report.status !== "ok" && <p className="mt-1 truncate text-[11px] text-neutral-500" title={report.detail}>{report.detail}</p>}
 
-      <footer className="mt-2 flex items-center justify-between gap-2 text-[11px] text-neutral-500">
-        <span>{report.source ? t(sourceKey[report.source] ?? "sourceAppServer") : " "}</span>
-        <span>
-          {report.groups.length === 0
-            ? null
-            : report.observedAt !== null && isOld(report)
-            ? t("dataAge", { time: clock(report.observedAt, now, language) })
-            : t("updated", { time: clock(report.fetchedAt, now, language) })}
-        </span>
-      </footer>
+      {report.groups.length > 0 && (
+        <footer className="mt-2 flex items-center justify-between gap-2 text-[11px] text-neutral-500">
+          <span>{report.source ? t(sourceKey[report.source] ?? "sourceAppServer") : null}</span>
+          <span>
+            {report.observedAt !== null && isOld(report)
+              ? t("dataAge", { time: clock(report.observedAt, now, language) })
+              : t("updated", { time: clock(report.fetchedAt, now, language) })}
+          </span>
+        </footer>
+      )}
     </section>
   );
 }
