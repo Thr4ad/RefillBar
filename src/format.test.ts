@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { duration, isOld, level, percent, showGroupLabel } from "./format";
+import { duration, isOld, level, percent, showGroupLabel, sortWindows } from "./format";
 import { errorKey, messages, resolveLanguage, translate } from "./i18n";
 import type { ProviderReport } from "./types";
 
@@ -24,9 +24,14 @@ describe("formatting", () => {
   });
 
   it("floors percentages and clamps them", () => {
-    expect(percent(99.9)).toBe("99%");
-    expect(percent(0.4)).toBe("0%");
-    expect(percent(140)).toBe("100%");
+    expect(percent(99.9, "en")).toBe("99%");
+    expect(percent(0.4, "en")).toBe("0%");
+    expect(percent(140, "tr")).toBe("%100");
+    expect(percent(81.2, "tr")).toBe("%81");
+  });
+
+  it("puts the 5-hour window before the weekly one", () => {
+    expect(sortWindows([{ kind: "weekly" as const }, { kind: "other" as const }, { kind: "fiveHour" as const }]).map(w => w.kind)).toEqual(["fiveHour", "weekly", "other"]);
   });
 
   it("grades the remaining quota against the threshold", () => {

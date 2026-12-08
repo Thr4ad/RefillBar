@@ -135,6 +135,8 @@ fn claude_connect(app: AppHandle) -> Result<Snapshot, String> {
     claude::connect(&executable).map_err(|error| match error {
         BridgeError::Occupied => "bridgeOccupied".to_string(),
         BridgeError::InvalidSettings => "bridgeInvalidSettings".to_string(),
+        BridgeError::UnsafePath => "bridgeUnsafePath".to_string(),
+        BridgeError::Changed => "bridgeChanged".to_string(),
         BridgeError::Io => "bridgeFailed".to_string(),
     })?;
     wake(&app);

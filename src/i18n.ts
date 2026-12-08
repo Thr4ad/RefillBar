@@ -54,6 +54,9 @@ const en = {
   bridgeFailed: "Claude Code settings could not be changed.",
   bridgeInvalidSettings: "Claude Code settings.json is not valid JSON; it was left untouched.",
   bridgeOccupiedError: "Another status line is configured; it was left untouched.",
+  bridgeUnsafePath: "QuotaDeck is installed in a folder whose path cannot be used as a Claude Code command. Reinstall it in the default folder.",
+  bridgeChanged: "Claude Code changed its settings at the same moment. Nothing was written; try again.",
+  claudeStaleHint: "Claude Code sends limits only while it is in use. These are the last values it sent.",
   privacy: "Local only · no telemetry",
   justNow: "just now",
 };
@@ -114,6 +117,9 @@ const tr: Record<MessageKey, string> = {
   bridgeFailed: "Claude Code ayarları değiştirilemedi.",
   bridgeInvalidSettings: "Claude Code settings.json geçerli JSON değil; dokunulmadı.",
   bridgeOccupiedError: "Başka bir durum çubuğu ayarlı; dokunulmadı.",
+  bridgeUnsafePath: "QuotaDeck'in kurulu olduğu klasör yolu Claude Code komutu olarak kullanılamıyor. Varsayılan klasöre yeniden kurun.",
+  bridgeChanged: "Claude Code aynı anda ayarlarını değiştirdi. Hiçbir şey yazılmadı; yeniden deneyin.",
+  claudeStaleHint: "Claude Code limitleri yalnız kullanılırken gönderir. Bunlar gönderdiği son değerler.",
   privacy: "Yalnız yerel · telemetri yok",
   justNow: "az önce",
 };

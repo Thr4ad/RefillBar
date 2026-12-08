@@ -41,7 +41,8 @@ fn find<'a>(
 /// (or is already below it the first time it is seen); a refill alert needs a real new reset time.
 pub fn alerts(previous: &[ProviderReport], next: &[ProviderReport], threshold: f64) -> Vec<Alert> {
     let mut found = Vec::new();
-    for report in next.iter().filter(|report| trusted(report)) {
+    // Only live readings alert; a last-known value may belong to an old session or account.
+    for report in next.iter().filter(|report| report.status == Status::Ok) {
         for group in &report.groups {
             for window in group.windows.iter().filter(|window| !window.reset_passed) {
                 let before = find(previous, &report.id, &group.label, window.kind);
@@ -52,8 +53,13 @@ pub fn alerts(previous: &[ProviderReport], next: &[ProviderReport], threshold: f
                     kind,
                 };
                 let refilled = before.is_some_and(|before| {
-                    matches!((before.resets_at, window.resets_at), (Some(old), Some(new)) if new > old + 60)
-                        && window.remaining_percent > before.remaining_percent
+                    let new_window = match (before.resets_at, window.resets_at) {
+                        (Some(old), Some(new)) => new > old + 60,
+                        // The provider closed the window (no reset time) after the old one ended.
+                        (Some(old), None) => old <= report.fetched_at,
+                        _ => false,
+                    };
+                    new_window && window.remaining_percent > before.remaining_percent
                 });
                 if refilled {
                     found.push(alert(AlertKind::Refilled {
@@ -131,6 +137,28 @@ mod tests {
         );
         // Same window, a little more quota is not a refill.
         assert!(alerts(&before, &[report(Status::Ok, 4.0, Some(1000))], 10.0).is_empty());
+    }
+
+    #[test]
+    fn refill_when_the_provider_reports_no_active_window() {
+        let before = [report(Status::Ok, 4.0, Some(1000))];
+        let mut after = report(Status::Ok, 100.0, None);
+        after.fetched_at = 1200;
+        assert_eq!(
+            alerts(&before, &[after.clone()], 10.0)[0].kind,
+            AlertKind::Refilled { remaining: 100.0 }
+        );
+        // Before the old window ended, a missing reset time is not proof of a refill.
+        after.fetched_at = 900;
+        assert!(alerts(&before, &[after], 10.0).is_empty());
+    }
+
+    #[test]
+    fn last_known_values_never_alert() {
+        assert!(alerts(&[], &[report(Status::Stale, 1.0, Some(1000))], 10.0).is_empty());
+        // ...but they still count as seen, so a live reading that stays low is not repeated.
+        let stale = [report(Status::Stale, 5.0, Some(1000))];
+        assert!(alerts(&stale, &[report(Status::Ok, 5.0, Some(1000))], 10.0).is_empty());
     }
 
     #[test]

@@ -183,22 +183,50 @@ fn group_label(snapshot: &Value, name_key: &str, id_key: &str) -> String {
     }
 }
 
+/// Bytes read from the end of each session log; rate-limit events are small and frequent.
+const LOG_TAIL_BYTES: u64 = 256 * 1024;
+/// Lines longer than this are conversation content, never a rate-limit event, and are skipped unparsed.
+const MAX_EVENT_LINE: usize = 16 * 1024;
+
 /// The newest `rate_limits` record in Codex's own session logs: real data, possibly old.
+/// Only the tail of the most recently written logs is read, and only rate-limit events are parsed.
 pub fn latest_logged(home: &Path) -> Option<(Vec<QuotaGroup>, Option<i64>)> {
-    let mut checked = 0;
-    for file in newest_session_files(&home.join("sessions")) {
-        checked += 1;
-        if checked > 30 {
-            break;
-        }
-        let Ok(text) = fs::read_to_string(&file) else {
-            continue;
-        };
-        if let Some(found) = text.lines().rev().find_map(parse_logged_line) {
-            return Some(found);
-        }
-    }
-    None
+    // A long session started earlier can hold a newer event than a later, finished one,
+    // so candidates are ordered by write time and compared by the event's own timestamp.
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> =
+        newest_session_files(&home.join("sessions"))
+            .take(60)
+            .filter_map(|file| Some((fs::metadata(&file).ok()?.modified().ok()?, file)))
+            .collect();
+    files.sort_by_key(|(written, _)| std::cmp::Reverse(*written));
+    files
+        .iter()
+        .take(10)
+        .filter_map(|(_, file)| read_tail(file, LOG_TAIL_BYTES))
+        .filter_map(|text| {
+            text.lines()
+                .rev()
+                .filter(|line| line.len() <= MAX_EVENT_LINE)
+                .find_map(parse_logged_line)
+        })
+        .max_by_key(|(_, observed)| observed.unwrap_or(i64::MIN))
+}
+
+fn read_tail(path: &Path, bytes: u64) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = fs::File::open(path).ok()?;
+    let length = file.metadata().ok()?.len();
+    let start = length.saturating_sub(bytes);
+    file.seek(SeekFrom::Start(start)).ok()?;
+    let mut buffer = Vec::new();
+    file.take(bytes).read_to_end(&mut buffer).ok()?;
+    let text = String::from_utf8_lossy(&buffer);
+    // Drop the partial first line when the read started mid-file.
+    Some(match (start > 0, text.find('\n')) {
+        (true, Some(newline)) => text[newline + 1..].to_string(),
+        (true, None) => String::new(),
+        _ => text.into_owned(),
+    })
 }
 
 pub fn parse_logged_line(line: &str) -> Option<(Vec<QuotaGroup>, Option<i64>)> {
@@ -318,20 +346,43 @@ mod tests {
         let day = |path: &str| root.join("sessions").join(path);
         fs::create_dir_all(day("2026/12/07")).unwrap();
         fs::create_dir_all(day("2026/12/08")).unwrap();
-        let record = |used: f64| {
+        let record = |used: f64, time: &str| {
             format!(
-                r#"{{"timestamp":"2026-12-08T10:00:00Z","payload":{{"rate_limits":{{"primary":{{"used_percent":{used},"window_minutes":300,"resets_at":1}}}}}}}}"#
+                r#"{{"timestamp":"2026-12-08T{time}Z","payload":{{"rate_limits":{{"primary":{{"used_percent":{used},"window_minutes":300,"resets_at":1}}}}}}}}"#
             )
         };
-        fs::write(day("2026/12/07/rollout-a.jsonl"), record(90.0)).unwrap();
+        fs::write(day("2026/12/07/rollout-a.jsonl"), record(90.0, "08:00:00")).unwrap();
+        // Started first (older name) but still running: its last event is the newest.
         fs::write(
-            day("2026/12/08/rollout-b.jsonl"),
-            format!("{}\n{{\"payload\":{{}}}}\n", record(40.0)),
+            day("2026/12/08/rollout-09.jsonl"),
+            format!(
+                "{}\n{}\n",
+                record(70.0, "09:30:00"),
+                record(40.0, "13:00:00")
+            ),
         )
         .unwrap();
-        fs::write(day("2026/12/08/rollout-c.jsonl"), "{\"payload\":{}}\n").unwrap();
-        let (groups, _) = latest_logged(&root).unwrap();
+        fs::write(
+            day("2026/12/08/rollout-11.jsonl"),
+            format!("{}\n{{\"payload\":{{}}}}\n", record(20.0, "11:05:00")),
+        )
+        .unwrap();
+        fs::write(day("2026/12/08/rollout-12.jsonl"), "{\"payload\":{}}\n").unwrap();
+        let (groups, observed) = latest_logged(&root).unwrap();
         assert_eq!(groups[0].windows[0].remaining_percent, 60.0);
+        assert_eq!(observed, crate::time::parse_rfc3339("2026-12-08T13:00:00Z"));
+        // A partial first line from a mid-file read is dropped, not parsed.
+        let big = day("2026/12/08/rollout-13.jsonl");
+        fs::write(
+            &big,
+            format!("{}\n{}\n", "x".repeat(300_000), record(10.0, "07:00:00")),
+        )
+        .unwrap();
+        assert!(
+            read_tail(&big, LOG_TAIL_BYTES)
+                .unwrap()
+                .starts_with("{\"timestamp\"")
+        );
         fs::remove_dir_all(&root).unwrap();
     }
 }

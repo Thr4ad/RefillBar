@@ -91,6 +91,10 @@ pub fn run_with_timeout(mut command: Command, limit: Duration) -> Result<String,
     match receiver.recv_timeout(limit) {
         Ok(Ok(text)) => {
             let status = wait_briefly(&mut child);
+            if status.is_none() {
+                // Output is complete but the tool keeps running: do not leave it behind.
+                stop(&mut child);
+            }
             if status == Some(false) && text.trim().is_empty() {
                 return Err("exited with an error".into());
             }
@@ -184,7 +188,20 @@ fn wait_for(child: &mut Child, limit: Duration) -> Option<bool> {
     }
 }
 
+/// Ends the child and everything it started. A `.cmd` shim runs the real tool as a grandchild,
+/// so killing only the direct child would leave the tool (and its open pipe) running.
 fn stop(child: &mut Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &child.id().to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(0x0800_0000)
+            .status();
+    }
     let _ = child.kill();
     let _ = child.wait();
 }

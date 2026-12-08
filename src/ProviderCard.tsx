@@ -1,4 +1,4 @@
-import { clock, duration, isOld, level, percent, showGroupLabel } from "./format";
+import { clock, duration, isOld, level, percent, showGroupLabel, sortWindows } from "./format";
 import type { Language, MessageKey } from "./i18n";
 import { translate } from "./i18n";
 import type { BridgeState, ProviderReport, QuotaWindow, Status } from "./types";
@@ -52,9 +52,9 @@ export function ProviderCard({ report, language, now, threshold, bridge, busy, o
 
       {report.groups.map(group => (
         <div key={group.label} className="mt-2">
-          {showGroupLabel(report, group) && <div className="mb-1 text-[11px] uppercase tracking-wide text-neutral-500">{group.label}</div>}
+          {showGroupLabel(report, group) && <div className="mb-1 text-[11px] font-medium text-neutral-500">{group.label}</div>}
           <div className="space-y-2">
-            {group.windows.map(window => (
+            {sortWindows(group.windows).map(window => (
               <WindowRow key={window.kind + String(window.windowMinutes)} window={window} language={language} now={now} threshold={threshold} />
             ))}
           </div>
@@ -77,7 +77,9 @@ export function ProviderCard({ report, language, now, threshold, bridge, busy, o
       <footer className="mt-2 flex items-center justify-between gap-2 text-[11px] text-neutral-500">
         <span>{report.source ? t(sourceKey[report.source] ?? "sourceAppServer") : " "}</span>
         <span>
-          {report.observedAt !== null && isOld(report)
+          {report.groups.length === 0
+            ? null
+            : report.observedAt !== null && isOld(report)
             ? t("dataAge", { time: clock(report.observedAt, now, language) })
             : t("updated", { time: clock(report.fetchedAt, now, language) })}
         </span>
@@ -97,7 +99,7 @@ function cardHint(report: ProviderReport, bridge: BridgeState["state"]): Message
     case "error":
       return "errorHint";
     case "stale":
-      return report.id === "codex" ? "codexStaleHint" : null;
+      return report.id === "codex" ? "codexStaleHint" : report.id === "claude" ? "claudeStaleHint" : null;
     default:
       return null;
   }
@@ -121,7 +123,7 @@ function WindowRow({ window, language, now, threshold }: { window: QuotaWindow; 
       <div className="flex items-baseline justify-between text-xs">
         <span className="text-neutral-300">{name}</span>
         <span className="tabular-nums text-neutral-100">
-          {passed ? "—" : <>{percent(window.remainingPercent)} <span className="text-neutral-500">{t("left")}</span></>}
+          {passed ? "—" : <>{percent(window.remainingPercent, language)} <span className="text-neutral-500">{t("left")}</span></>}
         </span>
       </div>
       <div

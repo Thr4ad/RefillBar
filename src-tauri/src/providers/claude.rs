@@ -49,15 +49,41 @@ pub fn run_bridge() {
     }
     let now = crate::time::now_unix();
     if let (Some(record), Some(path)) = (capture(&input, now), data_file()) {
-        if let Some(parent) = path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        let temporary = path.with_extension("json.tmp");
-        if fs::write(&temporary, &record).is_ok() {
-            let _ = fs::rename(&temporary, &path);
-        }
+        save_record(&path, &record, now);
     }
     println!("{}", status_text(&input));
+}
+
+/// Several Claude Code sessions can run the bridge at once: each writes its own temporary file,
+/// and a record never replaces one observed later.
+fn save_record(path: &Path, record: &str, now: i64) {
+    let newer_exists = fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|value| value.get("observed_at")?.as_i64())
+        .is_some_and(|observed| observed > now);
+    if newer_exists {
+        return;
+    }
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let temporary = unique_temporary(path);
+    if fs::write(&temporary, record).is_err() || fs::rename(&temporary, path).is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+}
+
+fn unique_temporary(path: &Path) -> PathBuf {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.subsec_nanos())
+        .unwrap_or(0);
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    path.with_file_name(format!(".{name}.{}-{nanos}.tmp", std::process::id()))
 }
 
 /// Keeps only the rate limits, never the rest of the session JSON (paths, session id, model).
@@ -104,6 +130,9 @@ pub fn status_text(input: &str) -> String {
 
 // ---------------------------------------------------------------- reading (runs in the app)
 
+/// Claude Code sends limits only while it is in use; older records are shown as last known.
+const FRESH_SECONDS: i64 = 10 * 60;
+
 pub fn fetch(now: i64) -> ProviderReport {
     let installed = claude_dir().is_some_and(|dir| dir.is_dir());
     let connected = settings_file()
@@ -117,6 +146,7 @@ pub fn fetch(now: i64) -> ProviderReport {
     ) {
         (Some((mut groups, observed_at)), connected, _) => {
             mark_passed(&mut groups, now);
+            let fresh = connected && now - observed_at <= FRESH_SECONDS;
             ProviderReport {
                 source: Some("status-line".into()),
                 groups,
@@ -126,7 +156,7 @@ pub fn fetch(now: i64) -> ProviderReport {
                 ..ProviderReport::empty(
                     ID,
                     NAME,
-                    if connected { Status::Ok } else { Status::Stale },
+                    if fresh { Status::Ok } else { Status::Stale },
                     now,
                     None,
                 )
@@ -184,26 +214,95 @@ pub enum BridgeState {
 pub enum BridgeError {
     Occupied,
     InvalidSettings,
+    /// The executable path cannot be written as a command both shells run the same way.
+    UnsafePath,
+    /// Claude Code changed its settings while QuotaDeck was editing them.
+    Changed,
     Io,
 }
 
-pub fn bridge_command(executable: &Path) -> String {
-    // Forward slashes work both in Git Bash, which Claude Code uses on Windows, and in cmd.
-    format!(
-        "\"{}\" {BRIDGE_FLAG}",
-        executable.to_string_lossy().replace('\\', "/")
-    )
+/// The status line command. Claude Code runs it through Git Bash or PowerShell on Windows, which
+/// quote differently, so the path is written without quotes and must contain only characters that
+/// mean the same in both. On Windows a path with spaces is replaced by its short (8.3) form.
+pub fn bridge_command(executable: &Path) -> Option<String> {
+    let path = shell_safe(executable)?;
+    Some(format!("{path} {BRIDGE_FLAG}"))
+}
+
+fn plain(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '/' | '.' | '_' | '-' | '~'))
+}
+
+fn shell_safe(executable: &Path) -> Option<String> {
+    let direct = executable.to_string_lossy().replace('\\', "/");
+    if plain(&direct) {
+        return Some(direct);
+    }
+    let short = short_path(executable)?.replace('\\', "/");
+    plain(&short).then_some(short)
+}
+
+#[cfg(windows)]
+fn short_path(path: &Path) -> Option<String> {
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetShortPathNameW(long: *const u16, short: *mut u16, length: u32) -> u32;
+    }
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut buffer = vec![0u16; 1024];
+    // SAFETY: `wide` is NUL-terminated and `buffer` holds `buffer.len()` elements.
+    let length =
+        unsafe { GetShortPathNameW(wide.as_ptr(), buffer.as_mut_ptr(), buffer.len() as u32) }
+            as usize;
+    (length > 0 && length < buffer.len()).then(|| {
+        std::ffi::OsString::from_wide(&buffer[..length])
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
+#[cfg(not(windows))]
+fn short_path(_path: &Path) -> Option<String> {
+    None
+}
+
+/// True only for a command QuotaDeck wrote: one executable named quotadeck(.exe), then the flag.
+/// Another tool that merely passes the same flag is not QuotaDeck's.
+pub fn command_is_ours(command: &str) -> bool {
+    let Some(program) = command.trim().strip_suffix(BRIDGE_FLAG).map(str::trim_end) else {
+        return false;
+    };
+    if program.is_empty() || program.contains(char::is_whitespace) && !program.starts_with('"') {
+        return false;
+    }
+    let program = program.trim_matches('"');
+    let name = program
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(program)
+        .to_ascii_lowercase();
+    // The 8.3 short form of quotadeck.exe is QUOTAD~1.EXE (or ~2, ~3...).
+    name == "quotadeck.exe"
+        || name == "quotadeck"
+        || (name.starts_with("quotad~") && name.ends_with(".exe"))
+}
+
+fn status_line_is_ours(status_line: &Value) -> bool {
+    status_line.get("type").and_then(Value::as_str) == Some("command")
+        && status_line
+            .get("command")
+            .and_then(Value::as_str)
+            .is_some_and(command_is_ours)
 }
 
 pub fn is_ours(settings: &str) -> bool {
     serde_json::from_str::<Value>(settings)
         .ok()
-        .and_then(|value| {
-            value
-                .pointer("/statusLine/command")?
-                .as_str()
-                .map(|command| command.contains(BRIDGE_FLAG))
-        })
+        .and_then(|value| value.get("statusLine").map(status_line_is_ours))
         .unwrap_or(false)
 }
 
@@ -229,14 +328,11 @@ pub fn with_bridge(settings: Option<&str>, command: &str) -> Result<String, Brid
         Some(text) => serde_json::from_str(text).map_err(|_| BridgeError::InvalidSettings)?,
     };
     let object = value.as_object_mut().ok_or(BridgeError::InvalidSettings)?;
-    if let Some(existing) = object.get("statusLine") {
-        let ours = existing
-            .get("command")
-            .and_then(Value::as_str)
-            .is_some_and(|command| command.contains(BRIDGE_FLAG));
-        if !ours {
-            return Err(BridgeError::Occupied);
-        }
+    if object
+        .get("statusLine")
+        .is_some_and(|existing| !status_line_is_ours(existing))
+    {
+        return Err(BridgeError::Occupied);
     }
     object.insert(
         "statusLine".into(),
@@ -265,33 +361,55 @@ pub fn without_bridge(settings: &str) -> Result<Option<String>, BridgeError> {
 
 pub fn connect(executable: &Path) -> Result<(), BridgeError> {
     let path = settings_file().ok_or(BridgeError::Io)?;
-    let current = fs::read_to_string(&path).ok();
-    let updated = with_bridge(current.as_deref(), &bridge_command(executable))?;
-    write_with_backup(&path, current.as_deref(), &updated)
+    let command = bridge_command(executable).ok_or(BridgeError::UnsafePath)?;
+    let current = read_settings(&path)?;
+    let updated = with_bridge(current.as_deref(), &command)?;
+    replace_settings(&path, current.as_deref(), &updated)
 }
 
 pub fn disconnect() -> Result<(), BridgeError> {
     let path = settings_file().ok_or(BridgeError::Io)?;
-    let Ok(current) = fs::read_to_string(&path) else {
+    let Some(current) = read_settings(&path)? else {
         return Ok(());
     };
     match without_bridge(&current)? {
-        Some(updated) => write_with_backup(&path, Some(&current), &updated),
+        Some(updated) => replace_settings(&path, Some(&current), &updated),
         None => Ok(()),
     }
 }
 
-fn write_with_backup(path: &Path, current: Option<&str>, updated: &str) -> Result<(), BridgeError> {
+/// `None` only when the file does not exist. Any other read failure (locked, not UTF-8) stops the
+/// change, so an unreadable file is never treated as empty and overwritten.
+fn read_settings(path: &Path) -> Result<Option<String>, BridgeError> {
+    match fs::read(path) {
+        Ok(bytes) => String::from_utf8(bytes)
+            .map(Some)
+            .map_err(|_| BridgeError::InvalidSettings),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(BridgeError::Io),
+    }
+}
+
+/// Writes the new settings through a temporary file. No copy of the settings is kept anywhere
+/// else (they may hold secrets). If Claude Code changed the file meanwhile, nothing is written.
+fn replace_settings(path: &Path, expected: Option<&str>, updated: &str) -> Result<(), BridgeError> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|_| BridgeError::Io)?;
     }
-    if let Some(current) = current {
-        fs::write(path.with_extension("json.quotadeck-backup"), current)
-            .map_err(|_| BridgeError::Io)?;
+    let temporary = unique_temporary(path);
+    if fs::write(&temporary, updated).is_err() {
+        let _ = fs::remove_file(&temporary);
+        return Err(BridgeError::Io);
     }
-    let temporary = path.with_extension("json.quotadeck-tmp");
-    fs::write(&temporary, updated).map_err(|_| BridgeError::Io)?;
-    fs::rename(&temporary, path).map_err(|_| BridgeError::Io)
+    let unchanged = read_settings(path).ok().as_ref().map(Option::as_deref) == Some(expected);
+    if !unchanged {
+        let _ = fs::remove_file(&temporary);
+        return Err(BridgeError::Changed);
+    }
+    fs::rename(&temporary, path).map_err(|_| {
+        let _ = fs::remove_file(&temporary);
+        BridgeError::Io
+    })
 }
 
 #[cfg(test)]
@@ -343,31 +461,69 @@ mod tests {
         assert_eq!(status_text("{}"), "QuotaDeck");
     }
 
+    const OURS: &str = "C:/Users/me/AppData/Local/QuotaDeck/quotadeck.exe --claude-statusline";
+
+    #[test]
+    fn the_command_runs_the_same_in_bash_and_powershell() {
+        assert_eq!(
+            bridge_command(Path::new(
+                r"C:\Users\me\AppData\Local\QuotaDeck\quotadeck.exe"
+            ))
+            .as_deref(),
+            Some(OURS)
+        );
+        // Quotes, `$` and spaces would be read differently by the two shells.
+        assert!(!plain("C:/Program Files/QuotaDeck/quotadeck.exe"));
+        assert!(!plain("C:/Users/a$b/quotadeck.exe"));
+        assert!(!plain("\"C:/x/quotadeck.exe\""));
+        assert!(plain("C:/PROGRA~1/QUOTAD~1/QUOTAD~1.EXE"));
+    }
+
+    #[test]
+    fn only_quotadecks_own_command_counts_as_ours() {
+        assert!(command_is_ours(OURS));
+        assert!(command_is_ours(
+            "C:/PROGRA~1/QuotaDeck/QUOTAD~1.EXE --claude-statusline"
+        ));
+        assert!(command_is_ours(
+            "\"C:/Program Files/QuotaDeck/quotadeck.exe\" --claude-statusline"
+        ));
+        for foreign in [
+            "node my-line.js --claude-statusline",
+            "C:/tools/wrapper.exe --claude-statusline",
+            "bash -c 'quotadeck.exe --claude-statusline'",
+            "C:/x/quotadeck.exe --claude-statusline && rm -rf ~",
+            "C:/x/quotadeck.exe",
+        ] {
+            assert!(!command_is_ours(foreign), "{foreign}");
+        }
+        let wrapper =
+            r#"{"statusLine":{"type":"command","command":"node line.js --claude-statusline"}}"#;
+        assert!(!is_ours(wrapper));
+        assert_eq!(with_bridge(Some(wrapper), OURS), Err(BridgeError::Occupied));
+        assert_eq!(without_bridge(wrapper), Ok(None));
+    }
+
     #[test]
     fn connects_without_touching_other_settings() {
         let settings = r#"{"model":"opus","hooks":{"Stop":[]},"permissions":{"allow":["Read"]}}"#;
-        let command = bridge_command(Path::new(r"C:\Program Files\QuotaDeck\quotadeck.exe"));
-        assert_eq!(
-            command,
-            "\"C:/Program Files/QuotaDeck/quotadeck.exe\" --claude-statusline"
-        );
-        let updated = with_bridge(Some(settings), &command).unwrap();
+        let updated = with_bridge(Some(settings), OURS).unwrap();
         let value: Value = serde_json::from_str(&updated).unwrap();
         assert_eq!(value["model"], "opus");
         assert_eq!(value["permissions"]["allow"][0], "Read");
-        assert_eq!(value["statusLine"]["command"], command);
+        assert_eq!(value["statusLine"]["command"], OURS);
         let keys: Vec<&String> = value.as_object().unwrap().keys().collect();
         assert_eq!(keys, ["model", "hooks", "permissions", "statusLine"]);
         assert!(is_ours(&updated));
         // Reconnecting replaces only our own entry.
-        assert!(with_bridge(Some(&updated), "\"D:/new.exe\" --claude-statusline").is_ok());
+        assert!(with_bridge(Some(&updated), "D:/new/quotadeck.exe --claude-statusline").is_ok());
     }
 
     #[test]
     fn never_replaces_a_foreign_status_line() {
         let settings = r#"{"statusLine":{"type":"command","command":"~/.claude/my-line.sh"}}"#;
         assert_eq!(
-            with_bridge(Some(settings), "x --claude-statusline"),
+            with_bridge(Some(settings), OURS),
             Err(BridgeError::Occupied)
         );
         assert_eq!(without_bridge(settings), Ok(None));
@@ -375,24 +531,76 @@ mod tests {
 
     #[test]
     fn handles_missing_and_invalid_settings() {
-        assert!(is_ours(
-            &with_bridge(None, "q --claude-statusline").unwrap()
-        ));
+        assert!(is_ours(&with_bridge(None, OURS).unwrap()));
         assert_eq!(
-            with_bridge(Some("{ broken"), "q"),
+            with_bridge(Some("{ broken"), OURS),
             Err(BridgeError::InvalidSettings)
         );
         assert_eq!(
-            with_bridge(Some("[1,2]"), "q"),
+            with_bridge(Some("[1,2]"), OURS),
             Err(BridgeError::InvalidSettings)
         );
     }
 
     #[test]
     fn disconnect_removes_only_our_entry() {
-        let connected = with_bridge(Some(r#"{"model":"opus"}"#), "q --claude-statusline").unwrap();
+        let connected = with_bridge(Some(r#"{"model":"opus"}"#), OURS).unwrap();
         let removed = without_bridge(&connected).unwrap().unwrap();
         let value: Value = serde_json::from_str(&removed).unwrap();
         assert_eq!(value, json!({"model": "opus"}));
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("quotadeck-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn unreadable_settings_are_never_overwritten() {
+        let dir = scratch("utf8");
+        let path = dir.join("settings.json");
+        fs::write(&path, [0xff, 0xfe, b'{', b'}']).unwrap();
+        assert_eq!(read_settings(&path), Err(BridgeError::InvalidSettings));
+        assert_eq!(read_settings(&dir.join("missing.json")), Ok(None));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn replace_refuses_when_the_file_changed_and_leaves_no_copies() {
+        let dir = scratch("replace");
+        let path = dir.join("settings.json");
+        fs::write(&path, "{\"a\":1}").unwrap();
+        assert_eq!(
+            replace_settings(&path, Some("{\"a\":0}"), "{}"),
+            Err(BridgeError::Changed)
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":1}");
+        replace_settings(&path, Some("{\"a\":1}"), "{\"a\":2}").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":2}");
+        let names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert_eq!(
+            names,
+            ["settings.json"],
+            "no backup or temporary file may remain"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_older_record_never_replaces_a_newer_one() {
+        let dir = scratch("record");
+        let path = dir.join("claude-rate-limits.json");
+        let newer = capture(STATUS, 2000).unwrap();
+        save_record(&path, &newer, 2000);
+        save_record(&path, &capture(STATUS, 1000).unwrap(), 1000);
+        assert_eq!(fs::read_to_string(&path).unwrap(), newer);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
     }
 }

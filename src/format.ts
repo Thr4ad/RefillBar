@@ -24,9 +24,17 @@ export function clock(unix: number, now: number, language: Language): string {
     : date.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 }
 
-export function percent(value: number): string {
+export function percent(value: number, language: Language): string {
   // Floor, so "1%" is never shown when less than 1% is left.
-  return `${Math.floor(Math.max(0, Math.min(100, value)))}%`;
+  const whole = Math.floor(Math.max(0, Math.min(100, value)));
+  return language === "tr" ? `%${whole}` : `${whole}%`;
+}
+
+const windowOrder = { fiveHour: 0, weekly: 1, other: 2 } as const;
+
+/** 5-hour first, then weekly, whatever order the provider reported. */
+export function sortWindows<T extends { kind: keyof typeof windowOrder }>(windows: T[]): T[] {
+  return [...windows].sort((a, b) => windowOrder[a.kind] - windowOrder[b.kind]);
 }
 
 export type Level = "good" | "warn" | "low";
