@@ -3,6 +3,7 @@ name = "refillbar"
 version = "0.1.0"
 description = "Local-first AI usage quota monitor"
 authors = ["THREAD"]
+repository = "https://github.com/Thr4ad/RefillBar"
 license = "MIT"
 edition = "2024"
 

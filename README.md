@@ -41,7 +41,7 @@ RefillBar is a small desktop widget for Windows, macOS and Linux that displays r
 
 ### Setup
 
-Download the file for your system from GitHub Releases:
+Download the file for your system from [GitHub Releases](https://github.com/Thr4ad/RefillBar/releases):
 
 | System | File | Notes |
 |---|---|---|
