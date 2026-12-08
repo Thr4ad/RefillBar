@@ -14,12 +14,18 @@
       {
         "label": "main",
         "title": "QuotaDeck",
-        "width": 400,
-        "height": 680,
-        "minWidth": 340,
-        "minHeight": 420,
+        "width": 300,
+        "height": 440,
+        "minWidth": 200,
+        "minHeight": 96,
         "visible": false,
-        "center": true
+        "center": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": true,
+        "resizable": true,
+        "maximizable": false
       }
     ],
     "security": {

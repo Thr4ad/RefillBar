@@ -1,7 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window may only use core APIs; quota, notifications and autostart run in Rust.",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "The widget window may use core APIs and drag itself; quota, notifications and autostart run in Rust.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging"
+  ]
 }

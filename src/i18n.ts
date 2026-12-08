@@ -58,6 +58,13 @@ const en = {
   bridgeChanged: "Claude Code changed its settings at the same moment. Nothing was written; try again.",
   claudeStaleHint: "Claude Code sends limits only while it is in use. These are the last values it sent.",
   privacy: "Local only · no telemetry",
+  alwaysOnTop: "Always on top",
+  pin: "Keep on top",
+  unpin: "Stop keeping on top",
+  hide: "Hide to tray (QuotaDeck keeps running)",
+  fiveHourShort: "5h",
+  weeklyShort: "Week",
+  windowShort: "Win",
   justNow: "just now",
 };
 
@@ -121,6 +128,13 @@ const tr: Record<MessageKey, string> = {
   bridgeChanged: "Claude Code aynı anda ayarlarını değiştirdi. Hiçbir şey yazılmadı; yeniden deneyin.",
   claudeStaleHint: "Claude Code limitleri yalnız kullanılırken gönderir. Bunlar gönderdiği son değerler.",
   privacy: "Yalnız yerel · telemetri yok",
+  alwaysOnTop: "Her zaman üstte",
+  pin: "Üstte tut",
+  unpin: "Üstte tutmayı bırak",
+  hide: "Tepsiye gizle (QuotaDeck çalışmaya devam eder)",
+  fiveHourShort: "5 sa",
+  weeklyShort: "Hafta",
+  windowShort: "Pen.",
   justNow: "az önce",
 };
 

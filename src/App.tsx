@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useState } from "react";
+import { CompactCard } from "./CompactCard";
 import { errorKey, resolveLanguage, translate } from "./i18n";
 import type { MessageKey } from "./i18n";
 import { ProviderCard } from "./ProviderCard";
@@ -9,12 +10,16 @@ import type { Settings, Snapshot } from "./types";
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
+/** Below this size the widget switches to the dense layout. */
+const isCompact = () => window.innerWidth < 300 || window.innerHeight < 400;
+
 export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [now, setNow] = useState(nowSeconds);
   const [showSettings, setShowSettings] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  const [compact, setCompact] = useState(isCompact);
 
   const language = resolveLanguage(snapshot?.settings.language ?? "auto", navigator.language);
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
@@ -23,7 +28,12 @@ export default function App() {
     let stop: (() => void) | undefined;
     listen<Snapshot>("snapshot", event => setSnapshot(event.payload)).then(unlisten => (stop = unlisten));
     invoke<Snapshot>("get_snapshot").then(setSnapshot);
-    return () => stop?.();
+    const resize = () => setCompact(isCompact());
+    window.addEventListener("resize", resize);
+    return () => {
+      stop?.();
+      window.removeEventListener("resize", resize);
+    };
   }, []);
 
   useEffect(() => {
@@ -55,33 +65,43 @@ export default function App() {
   }, []);
 
   const refreshing = snapshot?.refreshing ?? true;
+  const pinned = snapshot?.settings.alwaysOnTop ?? true;
+  const save = (settings: Settings) => run("save_settings", { settings });
+  const Card = compact ? CompactCard : ProviderCard;
 
   return (
-    <main className="flex h-full flex-col bg-neutral-950 text-neutral-100">
-      <header className="flex items-center justify-between border-b border-neutral-800 px-3 py-2">
-        <h1 className="text-sm font-semibold tracking-tight">QuotaDeck</h1>
-        <div className="flex gap-1.5">
-          {!showSettings && (
-            <button
-              type="button"
-              onClick={() => invoke("refresh_now")}
-              disabled={refreshing}
-              className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800 disabled:opacity-50"
-            >
-              {refreshing ? t("refreshing") : t("refresh")}
-            </button>
+    <main className="flex h-full flex-col overflow-hidden border border-neutral-800 bg-neutral-950 text-neutral-100">
+      {/* The whole bar drags the widget; only elements carrying the attribute start a drag. */}
+      <header data-tauri-drag-region className="flex h-8 shrink-0 cursor-move items-center gap-0.5 border-b border-neutral-800 pl-2.5 pr-1">
+        <h1 data-tauri-drag-region className="mr-auto truncate text-xs font-semibold tracking-tight text-neutral-300">
+          QuotaDeck
+        </h1>
+        {!showSettings && (
+          <IconButton label={refreshing ? t("refreshing") : t("refresh")} disabled={refreshing} spin={refreshing} onClick={() => invoke("refresh_now")}>
+            <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" />
+          </IconButton>
+        )}
+        {snapshot && (
+          <IconButton label={pinned ? t("unpin") : t("pin")} active={pinned} disabled={busy} onClick={() => save({ ...snapshot.settings, alwaysOnTop: !pinned })}>
+            <path d="M6 2.5h4M7 2.5v4L4.5 9h7L9 6.5v-4M8 9v4.5" />
+          </IconButton>
+        )}
+        <IconButton label={showSettings ? t("back") : t("settings")} active={showSettings} onClick={() => setShowSettings(value => !value)}>
+          {showSettings ? (
+            <path d="M10 3.5 5.5 8l4.5 4.5" />
+          ) : (
+            <>
+              <circle cx="8" cy="8" r="2" />
+              <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" />
+            </>
           )}
-          <button
-            type="button"
-            onClick={() => setShowSettings(value => !value)}
-            className="rounded border border-neutral-700 px-2 py-1 text-xs text-neutral-200 hover:bg-neutral-800"
-          >
-            {showSettings ? t("back") : t("settings")}
-          </button>
-        </div>
+        </IconButton>
+        <IconButton label={t("hide")} onClick={() => invoke("hide_window")}>
+          <path d="M4 4l8 8M12 4l-8 8" />
+        </IconButton>
       </header>
 
-      <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
+      <div className={`flex-1 overflow-y-auto ${compact ? "space-y-1 p-1" : "space-y-2 p-2"}`}>
         {error && (
           <p role="alert" className="rounded border border-red-900 bg-red-950/50 px-2 py-1.5 text-xs text-red-200">
             {t(error)}
@@ -94,13 +114,13 @@ export default function App() {
             snapshot={snapshot}
             language={language}
             busy={busy}
-            onSave={(settings: Settings) => run("save_settings", { settings })}
+            onSave={save}
             onAutostart={enabled => run("set_autostart", { enabled })}
             onBridge={connect => run(connect ? "claude_connect" : "claude_disconnect")}
           />
         ) : (
           snapshot.reports.map(report => (
-            <ProviderCard
+            <Card
               key={report.id}
               report={report}
               language={language}
@@ -113,8 +133,38 @@ export default function App() {
           ))
         )}
       </div>
-
-      <footer className="border-t border-neutral-800 px-3 py-1.5 text-center text-[11px] text-neutral-600">{t("privacy")}</footer>
     </main>
+  );
+}
+
+function IconButton({
+  label,
+  active = false,
+  disabled = false,
+  spin = false,
+  onClick,
+  children,
+}: {
+  label: string;
+  active?: boolean;
+  disabled?: boolean;
+  spin?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onClick}
+      className={`grid h-6 w-6 shrink-0 cursor-default place-items-center rounded hover:bg-neutral-800 disabled:opacity-40 ${active ? "text-sky-400" : "text-neutral-400"}`}
+    >
+      <svg viewBox="0 0 16 16" className={`h-3.5 w-3.5 ${spin ? "animate-spin" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {children}
+      </svg>
+    </button>
   );
 }

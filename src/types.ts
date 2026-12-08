@@ -32,6 +32,7 @@ export interface Settings {
   language: "auto" | "en" | "tr";
   notifications: boolean;
   lowThreshold: number;
+  alwaysOnTop: boolean;
 }
 
 export type BridgeState = { state: "connected" | "available" | "occupied" | "unavailable" };

@@ -13,6 +13,8 @@ pub struct Settings {
     pub notifications: bool,
     /// Notify when the remaining share drops below this percentage.
     pub low_threshold: f64,
+    /// Keep the widget above other windows.
+    pub always_on_top: bool,
 }
 
 impl Default for Settings {
@@ -22,6 +24,7 @@ impl Default for Settings {
             language: "auto".into(),
             notifications: true,
             low_threshold: 10.0,
+            always_on_top: true,
         }
     }
 }
@@ -71,6 +74,7 @@ mod tests {
             language: "de".into(),
             notifications: true,
             low_threshold: f64::NAN,
+            always_on_top: true,
         }
         .sanitized();
         assert_eq!(
@@ -79,7 +83,8 @@ mod tests {
                 refresh_minutes: 240,
                 language: "auto".into(),
                 notifications: true,
-                low_threshold: 10.0
+                low_threshold: 10.0,
+                always_on_top: true,
             }
         );
         assert_eq!(

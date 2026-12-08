@@ -99,11 +99,37 @@ fn save_settings(app: AppHandle, settings: Settings) -> Result<Snapshot, String>
     settings
         .save(&state.settings_path)
         .map_err(|_| "settingsNotSaved".to_string())?;
+    apply_window_settings(&app, &settings);
     if let Ok(mut current) = state.settings.lock() {
         *current = settings;
     }
     wake(&app); // the loop picks up the new interval
     Ok(snapshot(&app))
+}
+
+fn apply_window_settings(app: &AppHandle, settings: &Settings) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_always_on_top(settings.always_on_top);
+    }
+}
+
+/// The widget's own close button: QuotaDeck keeps running in the tray.
+#[tauri::command]
+fn hide_window(app: AppHandle) {
+    save_placement(&app);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+}
+
+fn save_placement(app: &AppHandle) {
+    use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+    let _ = app.save_window_state(StateFlags::SIZE | StateFlags::POSITION);
+}
+
+fn quit_app(app: &AppHandle) {
+    save_placement(app);
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -298,6 +324,15 @@ pub fn run() {
             |app, _arguments, _cwd| show_main(app),
         ))
         .plugin(tauri_plugin_notification::init())
+        .plugin(
+            // Remembers where the widget was placed and how large it was.
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION,
+                )
+                .build(),
+        )
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec![MINIMIZED_FLAG]),
@@ -305,8 +340,10 @@ pub fn run() {
         .setup(move |app| {
             let settings_path = app.path().app_config_dir()?.join("settings.json");
             let (sender, receiver) = mpsc::channel();
+            let settings = Settings::load(&settings_path);
+            apply_window_settings(app.handle(), &settings);
             app.manage(AppState {
-                settings: Mutex::new(Settings::load(&settings_path)),
+                settings: Mutex::new(settings),
                 settings_path,
                 reports: Mutex::new(Vec::new()),
                 refreshing: Mutex::new(false),
@@ -328,7 +365,7 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "show" => show_main(app),
                     "refresh" => wake(app),
-                    "quit" => app.exit(0),
+                    "quit" => quit_app(app),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
@@ -353,17 +390,21 @@ pub fn run() {
             std::thread::spawn(move || refresh_loop(handle, receiver));
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(|window, event| match event {
             // Closing the window keeps QuotaDeck in the tray; Quit is in the tray menu.
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            WindowEvent::CloseRequested { api, .. } => {
                 let _ = window.hide();
                 api.prevent_close();
             }
+            // Saved when the user moves on, so the place survives a shutdown or a crash.
+            WindowEvent::Focused(false) => save_placement(window.app_handle()),
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             refresh_now,
             save_settings,
+            hide_window,
             set_language,
             set_autostart,
             claude_connect,

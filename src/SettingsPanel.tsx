@@ -55,6 +55,9 @@ export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, o
           ))}
         </select>
       </Row>
+      <Row label={t("alwaysOnTop")}>
+        <Toggle checked={settings.alwaysOnTop} disabled={busy} label={t("alwaysOnTop")} onChange={alwaysOnTop => update({ alwaysOnTop })} />
+      </Row>
       <Row label={t("autostart")}>
         <Toggle checked={snapshot.autostart} disabled={busy} label={t("autostart")} onChange={onAutostart} />
       </Row>
@@ -70,6 +73,7 @@ export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, o
           </button>
         )}
       </Row>
+      <p className="pt-2 text-center text-[11px] text-neutral-600">{t("privacy")}</p>
     </div>
   );
 }
@@ -97,7 +101,7 @@ function Toggle({ checked, disabled, label, onChange }: { checked: boolean; disa
       onClick={() => onChange(!checked)}
       className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${checked ? "bg-sky-600" : "bg-neutral-700"}`}
     >
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${checked ? "translate-x-4" : "translate-x-0.5"}`} />
+      <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-4" : "translate-x-0"}`} />
     </button>
   );
 }
