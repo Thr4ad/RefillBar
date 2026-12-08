@@ -54,6 +54,12 @@ Release binaries are not code-signed yet:
 - **Windows:** SmartScreen may show "Windows protected your PC". Choose **More info** > **Run anyway**.
 - **macOS:** the first time, right-click RefillBar in Applications and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/RefillBar.app`.
 
+### Uninstall
+
+- **Windows:** Settings > Apps > RefillBar > Uninstall (or `uninstall.exe` in `%LOCALAPPDATA%\RefillBar`). The uninstaller first gives Claude Code its status line back.
+- **macOS:** click **Disconnect** on the Claude Code card if connected, then move RefillBar from Applications to the Trash.
+- **Linux:** click **Disconnect** if connected, then delete the AppImage or remove the `refillbar` package.
+
 ## Claude Code Connection
 
 Claude Code exposes subscription plan rate limits only to its configured status line command (supported on Pro, Max, and Ultra plans after the first assistant response in a session; API-key usage has no plan limits).
@@ -100,6 +106,19 @@ To run optional ignored tests against real CLIs installed on the local machine:
 ```powershell
 cargo test --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture
 ```
+
+## Code signing policy
+
+Release binaries are built only by the [Release workflow](.github/workflows/release.yml) on GitHub-hosted runners, from tagged commits of this repository. Every release is approved manually before it is published or signed. Windows signing through SignPath Foundation has been requested; current releases are not yet signed.
+
+Team roles:
+
+- Committers and approvers: [Thr4ad](https://github.com/Thr4ad)
+- Reviewers: every pull request from outside the team is reviewed by a committer before it is merged.
+
+Privacy: This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. RefillBar itself makes no network requests; it only starts the command-line tools you have installed (`codex`, `agy`, `claude`), which talk to their own services under their own privacy policies: [OpenAI](https://openai.com/policies/privacy-policy/), [Google](https://policies.google.com/privacy), [Anthropic](https://www.anthropic.com/legal/privacy).
+
+System changes: RefillBar changes nothing outside its own folders unless you ask it to. **Connect** on the Claude Code card adds one `statusLine` entry to `~/.claude/settings.json` and **Disconnect** removes it; **Start at login** adds a login item and removing the tick removes it.
 
 ## License
 
