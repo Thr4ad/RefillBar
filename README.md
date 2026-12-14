@@ -37,7 +37,7 @@ Hitting a 5-hour or weekly limit in the middle of a task breaks your flow, and c
 Builds are not code-signed yet, so the first launch shows a warning:
 
 - **Windows:** SmartScreen says "Windows protected your PC". Choose **More info** > **Run anyway**.
-- **macOS:** right-click RefillBar in Applications and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/RefillBar.app`.
+- **macOS 15 and later:** open RefillBar once, then go to **System Settings** > **Privacy & Security** and click **Open Anyway**. On macOS 14 and earlier, right-click RefillBar in Applications and choose **Open**. If macOS says the app is damaged, run `xattr -dr com.apple.quarantine /Applications/RefillBar.app`.
 
 To check that a download is exactly what this repository's public workflow built, compare it with `SHA256SUMS.txt` on the release page, or (from v0.1.1) verify GitHub's build attestation:
 
