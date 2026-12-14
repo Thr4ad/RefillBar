@@ -1,6 +1,7 @@
 import type { Language, MessageKey } from "./i18n";
 import { translate } from "./i18n";
-import { useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { useEffect, useState } from "react";
 import type { Settings, Snapshot } from "./types";
 
 const INTERVALS = [0, 1, 2, 5, 10, 15, 30, 60];
@@ -18,6 +19,10 @@ interface Props {
 
 export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, onBridge, onPreviewOpacity }: Props) {
   const [opacity, setOpacity] = useState<number | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    getVersion().then(setVersion, () => setVersion(null));
+  }, []);
   const t = (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values);
   const { settings, bridge } = snapshot;
   const update = (patch: Partial<Settings>) => onSave({ ...settings, ...patch });
@@ -110,6 +115,7 @@ export function SettingsPanel({ snapshot, language, busy, onSave, onAutostart, o
         )}
       </Row>
       <p className="pt-2 text-center text-[11px] text-neutral-600">{t("privacy")}</p>
+      {version && <p className="text-center text-[11px] text-neutral-600">RefillBar {version}</p>}
     </div>
   );
 }
