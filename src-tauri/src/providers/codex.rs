@@ -15,6 +15,22 @@ use crate::process::{Launcher, LineSession, find_on_path, home_dir};
 pub const ID: &str = "codex";
 pub const NAME: &str = "Codex";
 
+pub struct Codex;
+
+impl super::Provider for Codex {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn fetch(&self, now: i64) -> ProviderReport {
+        fetch(now)
+    }
+}
+
 pub fn fetch(now: i64) -> ProviderReport {
     let launcher = resolve_codex();
     let live_error = match &launcher {
