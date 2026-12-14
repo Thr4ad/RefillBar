@@ -1,0 +1,28 @@
+name: Provider request
+description: Ask RefillBar to show the quota of another AI coding tool.
+labels: ["enhancement", "provider request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        RefillBar adds a tool only when its quota can be read through an official or documented local interface,
+        without reading tokens, cookies or credential files. See the [roadmap](https://github.com/Thr4ad/RefillBar/blob/main/ROADMAP.md#new-providers).
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      placeholder: Gemini CLI, Cursor, GitHub Copilot, ...
+    validations:
+      required: true
+  - type: textarea
+    id: limits
+    attributes:
+      label: Which limits does it have?
+      description: For example a 5-hour window, a weekly window or a monthly request count, and on which plans.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Official way to read them
+      description: A documented command, local API or file, with a link to its documentation. Leave empty if you don't know one.

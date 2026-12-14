@@ -1,0 +1,82 @@
+name: Bug report
+description: RefillBar shows something wrong, crashes or does not start.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please never paste tokens, API keys or the contents of credential files.
+        Security problems go through [SECURITY.md](https://github.com/Thr4ad/RefillBar/blob/main/SECURITY.md), not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open RefillBar
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Which tool is affected?
+      multiple: true
+      options:
+        - Codex
+        - Claude Code
+        - Antigravity
+        - None (the app itself)
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version
+      placeholder: Windows 11 24H2 / macOS 15.2 / Ubuntu 24.04 (GNOME)
+  - type: input
+    id: version
+    attributes:
+      label: RefillBar version
+      description: The version in the file name you installed (Windows also shows it under Settings > Apps). Please check that it is the latest release.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: cli-version
+    attributes:
+      label: CLI version of the affected tool
+      placeholder: codex --version / claude --version / agy --version
+  - type: dropdown
+    id: state
+    attributes:
+      label: What does the card say?
+      options:
+        - Shows numbers, but they are wrong
+        - Last known
+        - Not installed
+        - Not connected
+        - No data yet
+        - Unavailable
+        - Not applicable
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or other details
+      description: A screenshot of the widget helps a lot. Hide anything private first.

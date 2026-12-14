@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest an improvement to RefillBar.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation, for example "I run out of the weekly Codex limit without noticing".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like RefillBar to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you tried instead?
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I understand RefillBar does not read tokens or credentials and makes no network requests of its own, and this idea keeps it that way.
+          required: true

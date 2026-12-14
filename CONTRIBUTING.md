@@ -4,20 +4,22 @@
 
 ### Prerequisites
 
-- Windows 10/11 (x64) with WebView2 (preinstalled on Windows 11)
-- Rust (stable)
-- Node.js 20+
+- Rust (stable) and Node.js 20+
+- The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your system:
+  - **Windows 10/11:** WebView2 (preinstalled on Windows 11) and the MSVC build tools.
+  - **macOS:** Xcode Command Line Tools.
+  - **Linux:** `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf` (Debian/Ubuntu names).
 
 Install dependencies and start the app in development mode:
 
-```powershell
+```sh
 npm ci
 npm run tauri dev
 ```
 
-To build a release installer (`src-tauri/target/release/bundle/nsis`):
+To build the installers for your system (`src-tauri/target/release/bundle/`):
 
-```powershell
+```sh
 npm run tauri build
 ```
 
@@ -34,7 +36,7 @@ npm run tauri build
 
 All of the following checks must pass before submitting a pull request:
 
-```powershell
+```sh
 npm test
 cargo test --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
@@ -43,9 +45,38 @@ cargo fmt --manifest-path src-tauri/Cargo.toml --check
 
 If you changed provider integration logic and have the relevant CLIs installed and signed in locally, also verify against the live tools:
 
-```powershell
+```sh
 cargo test --manifest-path src-tauri/Cargo.toml -- --ignored --nocapture
 ```
+
+## Issues and labels
+
+Every issue gets a type label and, where it applies, a provider and platform label:
+
+| Group | Labels |
+|---|---|
+| Type | `bug`, `enhancement`, `security`, `documentation`, `regression` |
+| Provider | `provider: codex`, `provider: claude`, `provider: antigravity`, `provider request` |
+| Platform | `platform: windows`, `platform: macos`, `platform: linux` |
+| Priority | `priority: critical`, `priority: high` (others have no priority label) |
+| Help | `good first issue`, `help wanted` |
+
+Milestones on GitHub group issues by the release they are planned for; see also [ROADMAP.md](ROADMAP.md).
+
+## Pull Requests
+
+- Work on a branch named after the change: `fix/codex-timeout`, `feat/per-window-thresholds`, `docs/support`.
+- Link the issue the pull request solves. For a larger change, open or comment on an issue first so we can agree on the approach.
+- Fill in the pull request template: problem, changes, test results, security and privacy impact, backward compatibility, screenshots for visible changes.
+- CI must be green on Windows, macOS and Linux. Failing tests are fixed, never skipped.
+- If an AI tool wrote or reviewed part of the change, say so in the pull request. An AI review does not replace a human review.
+- The primary maintainer reviews and merges every pull request (see [MAINTAINERS.md](MAINTAINERS.md)).
+
+## Releases
+
+- Versions follow [Semantic Versioning](https://semver.org/). Every release gets a [CHANGELOG.md](CHANGELOG.md) entry; add yours under **Unreleased**.
+- A tag like `v0.2.0-beta.1` builds a pre-release, `v0.2.0` a stable release. The Release workflow builds every file on GitHub-hosted runners and leaves a draft that the maintainer checks and publishes by hand.
+- If a release breaks something, it is marked as a pre-release again and the problem is listed under known issues in its notes until a fixed version is out.
 
 ## Rules for Providers
 
