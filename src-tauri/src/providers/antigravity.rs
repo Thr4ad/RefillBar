@@ -10,6 +10,22 @@ use crate::process::{find_on_path, run_with_timeout};
 pub const ID: &str = "antigravity";
 pub const NAME: &str = "Antigravity";
 
+pub struct Antigravity;
+
+impl super::Provider for Antigravity {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn fetch(&self, now: i64) -> ProviderReport {
+        fetch(now)
+    }
+}
+
 pub fn fetch(now: i64) -> ProviderReport {
     let Some(launcher) = find_on_path("agy") else {
         return ProviderReport::empty(ID, NAME, Status::NotInstalled, now, None);

@@ -16,6 +16,22 @@ use crate::process::home_dir;
 
 pub const ID: &str = "claude";
 pub const NAME: &str = "Claude Code";
+
+pub struct Claude;
+
+impl super::Provider for Claude {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn name(&self) -> &'static str {
+        NAME
+    }
+
+    fn fetch(&self, now: i64) -> ProviderReport {
+        fetch(now)
+    }
+}
 pub const BRIDGE_FLAG: &str = "--claude-statusline";
 
 pub fn data_file() -> Option<PathBuf> {
