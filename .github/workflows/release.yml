@@ -5,12 +5,12 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
   build:
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -22,51 +22,87 @@ jobs:
           - os: ubuntu-22.04
             args: ""
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
+          components: clippy
           targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
       - run: npm ci
       - run: npm test
       - run: cargo test --manifest-path src-tauri/Cargo.toml
-      - uses: tauri-apps/tauri-action@v0
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: RefillBar ${{ github.ref_name }}
           releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}
 
-  # Checksums and a GitHub build attestation for every file of the release, so anyone can check
-  # that a download is the one this workflow built: gh attestation verify <file> --repo Thr4ad/RefillBar
+  # Verify assets with gh attestation verify <file> --repo Thr4ad/RefillBar.
   verify:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ github.ref_name }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Download release files
-        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist
+          # A previous run may have uploaded a checksum file.
+          rm -f -- dist/SHA256SUMS.txt
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Generate npm SBOM
+        run: |
+          npm ci --ignore-scripts
+          npm sbom --sbom-format cyclonedx --omit dev > dist/refillbar-npm.cdx.json
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        with:
+          tool: cargo-cyclonedx
+      - name: Generate Cargo SBOM
+        shell: bash
+        run: |
+          cargo cyclonedx --manifest-path src-tauri/Cargo.toml --format json
+          shopt -s nullglob
+          sboms=(src-tauri/*.cdx.json)
+          if [[ ${#sboms[@]} -ne 1 ]]; then
+            echo "Expected one Cargo SBOM, found ${#sboms[@]}" >&2
+            exit 1
+          fi
+          mv -- "${sboms[0]}" dist/refillbar-cargo.cdx.json
       - name: Write SHA256SUMS.txt
         working-directory: dist
         run: sha256sum -- * > ../SHA256SUMS.txt && cat ../SHA256SUMS.txt
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: dist/*
-      - name: Upload SHA256SUMS.txt
-        run: gh release upload "$TAG" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+      - name: Upload SBOMs and checksums
+        run: |
+          gh release upload "$TAG" dist/refillbar-npm.cdx.json dist/refillbar-cargo.cdx.json SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --clobber
